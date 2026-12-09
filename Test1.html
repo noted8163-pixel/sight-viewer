@@ -161,12 +161,18 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
         <li><b>Screenshot</b> copies the current map to the clipboard and fills the next Photo Sheet slot.</li>
         <li>Data tab edits stay in the page only. Use Export CSV / Export Excel in the Data tab before closing.</li>
       </ol>
+    <div id="guideStatus" style="margin-top:6px;padding-top:4px;border-top:1px solid #333;">
+      <b>Status</b>
+      <div id="apiKeyStatus"></div>
+      <div id="excelStatus"></div>
+      <div id="jsonFolderStatus"></div>
+      <div id="drawHint">Line: 1st click = start, 2nd click = end (arrow at end). Colors: 1=red, 2=yellow, 3=green, 4+=purple. JSON = CustomGraphics format, HK1980 grid, saved as &lt;EIF&gt;.json.</div>
+    </div>
     </details>
     <hr>
     <label for="folderInput">1. Working folder:</label>
     <input id="folderInput" type="file" webkitdirectory multiple title="Choose the folder that holds the master Excel files, the reference plan and photolocation folders and the API key .txt">
     <div id="folderStatus"></div>
-    <div id="apiKeyStatus"></div>
     <hr>
     <div class="eif-row">
       <span class="eif-lbl">PIC:</span>
@@ -188,7 +194,6 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
     <div class="link-row"><button id="openStreetViewBtn">Street View</button><button id="openGeoinfoBtn">GeoInfo Map</button></div>
     <hr>
     <input id="excelFile" type="file" accept=".xlsx,.xlsm,.xls,.csv" multiple hidden>
-    <div id="excelStatus"></div>
     <hr>
     <div style="margin-top:4px;font-size:11px;color:#ccc;font-weight:bold;">3D Map Controls</div>
     <div class="cartesian-row">
@@ -215,8 +220,6 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
     </div>
     <input id="importJsonFile" type="file" accept=".json,application/json" hidden>
     <button type="button" id="jsonFolderBtn" hidden style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
-    <div id="jsonFolderStatus"></div>
-    <div id="drawHint">Line: 1st click = start, 2nd click = end (arrow at end). Colors: 1=red, 2=yellow, 3=green, 4+=purple. JSON = CustomGraphics format, HK1980 grid, saved as &lt;EIF&gt;.json.</div>
     <hr>
     <div id="status"></div>
   </section>

@@ -167,15 +167,16 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
     <div id="folderStatus">Choose the folder once: the master Excel files, PDFs in <b>reference plan</b>, JSON in <b>photolocation</b> and the <b>.txt</b> API key are read automatically.</div>
     <div id="apiKeyStatus"></div>
     <hr>
+    <label>PIC:</label>
     <div class="eif-row">
       <select id="picFilterPanel" title="Filter EIF list by Person-In-charge"><option value="">All</option></select>
-      <select id="eifDropdown" title="Jump to EIF"></select>
     </div>
     <label>EIF Number:</label>
     <div class="eif-row">
       <button id="eifUpBtn" class="eif-nav" title="Previous EIF">&#9650;</button>
-      <input id="eifNo" type="text" readonly>
       <button id="eifDownBtn" class="eif-nav" title="Next EIF">&#9660;</button>
+      <select id="eifDropdown" title="Jump to EIF"></select>
+      <input id="eifNo" type="text" readonly hidden>
     </div>
     <div id="currentEifName"></div>
     <div class="row">

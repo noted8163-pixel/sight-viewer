@@ -29,6 +29,7 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
 .row > label { flex:1; margin-top:0 !important; }
 .eif-row { display:flex; gap:4px; align-items:center; margin-top:2px; }
 .eif-row input { flex:1; margin-top:0 !important; }
+.eif-lbl { flex:0 0 auto; font-size:11px; color:#ccc; white-space:nowrap; }
 .eif-nav { flex:0 0 26px; width:26px !important; padding:0 !important; }
 #currentEifName { min-height:15px; margin-top:3px; font-size:11px; font-weight:bold; color:#eee; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .link-row { display:flex; gap:5px; margin-top:4px; }
@@ -162,20 +163,20 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
       </ol>
     </details>
     <hr>
-    <label for="folderInput">1. Working folder (Excel, reference plan, photolocation, API key .txt):</label>
+    <label for="folderInput">1. Working folder:</label>
     <input id="folderInput" type="file" webkitdirectory multiple title="Choose the folder that holds the master Excel files, the reference plan and photolocation folders and the API key .txt">
-    <div id="folderStatus">Choose the folder once: the master Excel files, PDFs in <b>reference plan</b>, JSON in <b>photolocation</b> and the <b>.txt</b> API key are read automatically.</div>
+    <div id="folderStatus"></div>
     <div id="apiKeyStatus"></div>
     <hr>
-    <label>PIC:</label>
     <div class="eif-row">
-      <select id="picFilterPanel" title="Filter EIF list by Person-In-charge"><option value="">All</option></select>
+      <span class="eif-lbl">PIC:</span>
+      <select id="picFilterPanel" title="Filter EIF list by Person-In-charge" style="flex:0 0 auto;width:calc(8ch + 24px);"><option value="">All</option></select>
     </div>
-    <label>EIF Number:</label>
     <div class="eif-row">
+      <span class="eif-lbl">EIF Number:</span>
       <button id="eifUpBtn" class="eif-nav" title="Previous EIF">&#9650;</button>
-      <button id="eifDownBtn" class="eif-nav" title="Next EIF">&#9660;</button>
       <select id="eifDropdown" title="Jump to EIF"></select>
+      <button id="eifDownBtn" class="eif-nav" title="Next EIF">&#9660;</button>
       <input id="eifNo" type="text" readonly hidden>
     </div>
     <div id="currentEifName"></div>
@@ -186,9 +187,7 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
     <div class="link-row"><button id="openOfficial3dBtn">3d.map.gov.hk</button><button id="openGoogleMapsBtn">Google Maps</button></div>
     <div class="link-row"><button id="openStreetViewBtn">Street View</button><button id="openGeoinfoBtn">GeoInfo Map</button></div>
     <hr>
-    <label>2. Excel file (building and / or non-building master):
-      <input id="excelFile" type="file" accept=".xlsx,.xlsm,.xls,.csv" multiple>
-    </label>
+    <input id="excelFile" type="file" accept=".xlsx,.xlsm,.xls,.csv" multiple hidden>
     <div id="excelStatus"></div>
     <hr>
     <div style="margin-top:4px;font-size:11px;color:#ccc;font-weight:bold;">3D Map Controls</div>
@@ -215,7 +214,7 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
       <button type="button" id="importJsonBtn">Import JSON</button>
     </div>
     <input id="importJsonFile" type="file" accept=".json,application/json" hidden>
-    <button type="button" id="jsonFolderBtn" style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
+    <button type="button" id="jsonFolderBtn" hidden style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
     <div id="jsonFolderStatus"></div>
     <div id="drawHint">Line: 1st click = start, 2nd click = end (arrow at end). Colors: 1=red, 2=yellow, 3=green, 4+=purple. JSON = CustomGraphics format, HK1980 grid, saved as &lt;EIF&gt;.json.</div>
     <hr>

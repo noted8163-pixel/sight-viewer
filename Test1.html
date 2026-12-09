@@ -60,6 +60,20 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
 .preset-row { display:flex; gap:3px; margin-top:4px; }
 .preset-row button { flex:1; height:22px; font-size:10px; padding:0 2px; }
 
+/* ===== Load 3D button highlight (tells the user to click it first) =====
+   The script removes the highlight after the first click.
+   OPTION A (active): muted blue fill, the same blue as the active tab.
+   OPTION B (switched off): adds a slow soft glow on top of option A.
+   To use B: delete the first and the last line of the OPTION B block below. Those two lines are what
+   switch it off. Plain HTML comments do not work inside CSS, so this block uses CSS comments. */
+#controls #load3dBtn.needs-load { background:#0d47a1; border:1px solid #1565c0; color:#fff; }
+#controls #load3dBtn.needs-load:hover { background:#1565c0; }
+/* OPTION B is OFF. To switch it on, delete this whole comment line and the last line of this block (the one ending in the closing mark).
+@keyframes load3dGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(66,133,244,0); } 50% { box-shadow: 0 0 7px 2px rgba(66,133,244,0.55); } }
+#controls #load3dBtn.needs-load { animation: load3dGlow 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { #controls #load3dBtn.needs-load { animation: none; } }
+end of option B (delete this line too) */
+
 /* ===== Right Preview Area ===== */
 #preview { flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; overflow:hidden; }
 #previewHeader { height:30px; margin:0; padding:0 6px; font-size:13px; background:#222; border-radius:4px 4px 0 0; display:flex; align-items:center; gap:8px; flex:0 0 30px; }
@@ -205,7 +219,7 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
       <button id="camGroundBtn" title="Ground-floor facility: close, shallow angle">Ground floor</button>
       <button id="camOverviewBtn" title="Building overview: oblique view from further back">Overview</button>
       <button id="camCatchBtn" title="Facility and catchment: wide, keeps the current heading">Catchment</button>
-      <button id="load3dBtn" title="Load / Reload 3D Map">Load 3D</button>
+      <button id="load3dBtn" class="needs-load" title="Load / Reload 3D Map (click this first)">Load 3D</button>
     </div>
     <hr>
     <div style="margin-top:4px;font-size:10px;color:#ccc;">Basemap draw (Line only):</div>
@@ -1214,7 +1228,9 @@ function presetView(deltaHeading) {
 /* ===== Camera presets for report photos (prototype) =====
    Starting values only - tune on real EIFs. headingOffset is added to baseHeading3d (the Front heading);
    null keeps the current camera heading. targetUp = metres above ground at the EIF point.
-   lookAt() is used directly, so pitch is NOT limited to the -70..-30 range of the manual controls. */
+   lookAt() is used directly, so pitch is NOT limited to the -70..-30 range of the manual controls.
+   lookAt() locks the camera to a local frame around the target; lookAtTransform(IDENTITY) right after it
+   releases that lock (same view, free pan / rotate / zoom). */
 const CAM_PRESETS = {
   ground:   { label: 'Ground floor', headingOffset: 0,    pitch: -12, range: 40,  targetUp: 3 },
   overview: { label: 'Overview',     headingOffset: 35,   pitch: -28, range: 120, targetUp: 15 },
@@ -1231,16 +1247,17 @@ function cameraPreset(key) {
       if (isFinite(h)) ground = h;
     }
   } catch (e) { /* tiles not ready: use ellipsoid height 0 */ }
+  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
   const heading = p.headingOffset === null
     ? clampHeading(Cesium.Math.toDegrees(viewer.camera.heading))
     : clampHeading(baseHeading3d + p.headingOffset);
-  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
   viewer.camera.lookAt(
     Cesium.Cartesian3.fromDegrees(currentLon, currentLat, ground + p.targetUp),
     new Cesium.HeadingPitchRange(Cesium.Math.toRadians(heading), Cesium.Math.toRadians(p.pitch), p.range)
   );
+  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);   /* release the lock: pan / rotate freely afterwards */
   show3dControls(Math.max(0, ground + p.targetUp + p.range * Math.sin(Math.abs(Cesium.Math.toRadians(p.pitch)))), heading, p.pitch);
-  setStatus(p.label + ' view: heading ' + Math.round(heading) + ', pitch ' + p.pitch + ', range ' + p.range + ' m. Wait for the tiles to sharpen, then press Screenshot.');
+  setStatus(p.label + ' view: heading ' + Math.round(heading) + ', pitch ' + p.pitch + ', range ' + p.range + ' m. Drag to move the camera. Wait for the tiles to sharpen, then press Screenshot.');
 }
 
 /* ===== Tab switching ===== */
@@ -1990,7 +2007,7 @@ $('basemapSelect').onchange = () => applyBasemap($('basemapSelect').value);
 $('exportTableBtn2').onclick = exportTableCsv;
 $('exportXlsxBtn2').onclick = exportTableXlsx;
 $('autoCalcBtn').onclick = autoCalcTotal;
-$('load3dBtn').onclick = load3dMap;
+$('load3dBtn').onclick = () => { $('load3dBtn').classList.remove('needs-load'); load3dMap(); };   /* highlight goes away after the first click */
 $('camGroundBtn').onclick = () => cameraPreset('ground');
 $('camOverviewBtn').onclick = () => cameraPreset('overview');
 $('camCatchBtn').onclick = () => cameraPreset('catch');

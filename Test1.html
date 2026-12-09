@@ -1,0 +1,2013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ENTLI-Viewer</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<link href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root { --gap: 10px; --panel: 350px; }
+* { box-sizing: border-box; }
+html, body { width:100%; height:100%; margin:0; overflow:hidden; font-family:Arial,sans-serif; background:#111; color:#fff; }
+#app { width:100vw; height:100vh; display:flex; gap:var(--gap); padding:8px; overflow:hidden; }
+
+/* ===== Left Controls Panel ===== */
+#controls { flex:0 0 var(--panel); min-width:0; height:100%; overflow-y:auto; background:#050505; padding:10px; border:1px solid #444; border-radius:5px; font-size:11px; }
+#controls h3 { margin:0 0 6px; font-size:14px; }
+#controls label { display:block; margin-top:4px; line-height:1.15; }
+#controls input, #controls button { width:100%; margin-top:2px; font-size:11px; padding:3px 4px; }
+#controls input { height:24px; }
+#controls button { height:25px; cursor:pointer; }
+#controls input[type="file"] { padding:2px; height:auto; font-size:10px; }
+hr { border:0; border-top:1px solid #555; margin:7px 0; }
+.row { display:flex; gap:5px; margin-top:4px; align-items:end; }
+.row > label { flex:1; margin-top:0 !important; }
+.eif-row { display:flex; gap:4px; align-items:center; margin-top:2px; }
+.eif-row input { flex:1; margin-top:0 !important; }
+.eif-nav { flex:0 0 26px; width:26px !important; padding:0 !important; }
+#currentEifName { min-height:15px; margin-top:3px; font-size:11px; font-weight:bold; color:#eee; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.link-row { display:flex; gap:5px; margin-top:4px; }
+.link-row button { flex:1; }
+/* How-to guide and Excel status */
+#guide { margin-top:4px; background:#111; border:1px solid #333; border-radius:3px; padding:4px 6px; font-size:10px; line-height:1.4; color:#ccc; }
+#guide summary { cursor:pointer; font-weight:bold; font-size:11px; color:#ffeb3b; }
+#guide ol { margin:4px 0 2px; padding-left:16px; }
+#guide li { margin-top:3px; }
+#guide ul { margin:2px 0 0; padding-left:12px; }
+#guide b { color:#eee; }
+#excelStatus { margin-top:4px; padding:4px 6px; border:1px solid #444; border-left-width:4px; border-radius:3px; background:#101010; font-size:10px; line-height:1.35; color:#bbb; overflow-wrap:anywhere; }
+#excelStatus.ok { border-left-color:#2e7d32; }
+#excelStatus.bad { border-left-color:#c62828; }
+#excelStatus.busy, #excelStatus.warn { border-left-color:#f9a825; }
+#excelStatus .xs-entry + .xs-entry { margin-top:4px; padding-top:4px; border-top:1px solid #2a2a2a; }
+#excelStatus .xs-badge { font-weight:bold; margin-right:5px; }
+#excelStatus .xs-badge.ok { color:#81c784; }
+#excelStatus .xs-badge.bad { color:#ff8a80; }
+#excelStatus .xs-badge.busy { color:#ffeb3b; }
+#excelStatus .xs-warn { color:#ffcc80; }
+#status { margin-top:5px; min-height:15px; color:#ffeb3b; line-height:1.2; }
+
+/* 3D Cartesian controls */
+.cartesian-row { display:flex; gap:4px; margin-top:4px; }
+.cartesian-row label { flex:1; margin-top:0 !important; }
+.cartesian-row input { height:22px; font-size:10px; }
+.preset-row { display:flex; gap:3px; margin-top:4px; }
+.preset-row button { flex:1; height:22px; font-size:10px; padding:0 2px; }
+
+/* ===== Right Preview Area ===== */
+#preview { flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; overflow:hidden; }
+#previewHeader { height:30px; margin:0; padding:0 6px; font-size:13px; background:#222; border-radius:4px 4px 0 0; display:flex; align-items:center; gap:8px; flex:0 0 30px; }
+#previewHeader .title { font-weight:bold; white-space:nowrap; margin-right:4px; }
+#tabBar { display:flex; gap:0; flex:1; min-width:0; height:24px; }
+.tabBtn { flex:1; height:24px; border:1px solid #555; background:#2a2a2a; color:#ccc; font-size:11px; cursor:pointer; border-radius:3px; margin-right:3px; padding:0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tabBtn:last-of-type { margin-right:0; }
+.tabBtn.active { background:#0d47a1; color:#fff; font-weight:bold; border-color:#1565c0; }
+.tabBtn:hover:not(.active) { background:#333; }
+#shotWrap { display:flex; align-items:center; gap:5px; flex:0 0 auto; margin-left:6px; }
+#screenshotBtn, #resetViewBtn { height:24px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; }
+#screenshotBtn:hover, #resetViewBtn:hover { background:#444; }
+#shotMsg { font-size:11px; color:#81c784; min-width:48px; white-space:nowrap; }
+#basemapSelect, #pdfFileSelect { height:24px; font-size:10px; max-width:180px; background:#2a2a2a; color:#eee; border:1px solid #555; border-radius:3px; margin-left:4px; }
+#basemapSelect.hidden, #pdfFileSelect.hidden { display:none; }
+#folderStatus, #apiKeyStatus, #jsonFolderStatus { font-size:10px; color:#888; margin-top:2px; line-height:1.3; overflow-wrap:anywhere; }
+
+/* Map area - all tabs share this container */
+#mapArea { flex:1; min-height:0; width:100%; position:relative; border:1px solid #444; background:#000; overflow:hidden; }
+#cesiumContainer, #googleFrame, #pdfFrame, #geoinfoContainer, #masterBatchPane, #photoPane { position:absolute; inset:0; width:100%; height:100%; border:0; display:none; }
+#cesiumContainer.active, #googleFrame.active, #pdfFrame.active, #geoinfoContainer.active, #masterBatchPane.active { display:block; }
+#pdfFrame { background:#2a2a2a; }
+#geoinfoContainer .maplibregl-map { width:100%; height:100%; }
+.maplibregl-ctrl-attrib a[href*="maplibre.org"] { display:none !important; }
+
+/* Drawing */
+#geoinfoContainer.drawing { cursor: crosshair; }
+#drawHint { font-size:10px; color:#aaa; margin-top:3px; line-height:1.3; }
+.drawModeBtn.active { background:#0d47a1 !important; color:#fff !important; font-weight:bold; }
+
+/* ===== Master Batch table (inside Data tab) ===== */
+#masterBatchPane { display:none; flex-direction:column; background:#050505; }
+#masterBatchPane.active { display:flex; }
+#masterBatchHeader { padding:5px 10px; font-size:13px; font-weight:bold; background:#222; border-bottom:1px solid #444; display:flex; align-items:center; gap:10px; flex:0 0 auto; flex-wrap:wrap; }
+#masterBatchHeader .mb-title { white-space:nowrap; }
+#masterBatchHeader .mb-info { font-size:11px; color:#ffeb3b; font-weight:normal; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:100px; }
+#masterBatchHeader .mb-filter { display:flex; align-items:center; gap:4px; font-size:11px; font-weight:normal; white-space:nowrap; }
+#masterBatchHeader .mb-filter select { height:22px; font-size:10px; background:#2a2a2a; color:#eee; border:1px solid #555; border-radius:3px; max-width:120px; }
+#masterBatchHeader button { height:22px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; flex:0 0 auto; }
+#masterBatchHeader button:hover { background:#444; }
+.eif-row select { flex:1; margin-top:0 !important; height:24px; font-size:11px; background:#1a1a1a; color:#8f8; border:1px solid #3a5a3a; border-radius:3px; padding:2px; }
+.eif-row select:focus { outline:none; border-color:#6f6; }
+#masterBatchTableWrap { flex:1; overflow:auto; position:relative; display:flex; flex-direction:column; gap:2px; padding:2px; }
+.mb-section { flex:0 0 auto; }
+.mb-table { border-collapse:collapse; font-size:10px; width:100%; table-layout:fixed; }
+.mb-table th { background:#1a3a5c; color:#fff; padding:4px 3px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border:1px solid #2a4a6c; }
+.mb-table th.editable-h { background:#2a5a2a; }
+.mb-table td { padding:2px 3px; border:1px solid #333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mb-table td.readonly { background:#1a1a1a; color:#999; }
+.mb-table td.editable { background:#0a1a0a; }
+.mb-table td input, .mb-table td select { width:100%; border:1px solid #3a5a3a; background:#0a1a0a; color:#8f8; font-size:10px; padding:2px 3px; box-sizing:border-box; }
+.mb-table td input:focus, .mb-table td select:focus { outline:none; border-color:#6f6; background:#0a2a0a; }
+.mb-table td.empty-msg { text-align:center; color:#777; padding:20px; font-size:12px; }
+
+/* ===== Photo Sheet tab (experimental) ===== */
+#photoPane { flex-direction:column; background:#050505; }
+#photoPane.active { display:flex; }
+#photoHeader { padding:5px 10px; font-size:13px; font-weight:bold; background:#222; border-bottom:1px solid #444; display:flex; align-items:center; gap:8px; flex:0 0 auto; flex-wrap:wrap; }
+#photoHeader .mb-info { font-size:11px; color:#ffeb3b; font-weight:normal; flex:1; min-width:80px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#photoHeader label { font-size:11px; font-weight:normal; display:flex; align-items:center; gap:3px; white-space:nowrap; }
+#photoHeader button { height:22px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; }
+#photoHeader button:hover { background:#444; }
+#photoHeader button.primary { background:#0d47a1; border-color:#1565c0; }
+#psSlots { flex:1; overflow:auto; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; padding:8px; align-content:start; }
+.ps-slot { background:#151515; border:1px solid #333; border-radius:4px; padding:6px; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.ps-slot-head { font-size:11px; font-weight:bold; color:#ccc; display:flex; justify-content:space-between; }
+.ps-slot-head span:last-child { color:#888; font-weight:normal; }
+.ps-fields { display:grid; grid-template-columns:auto 1fr auto 1fr; gap:3px 5px; font-size:10px; color:#aaa; align-items:center; }
+.ps-fields input { width:100%; height:20px; font-size:10px; background:#0a0a0a; color:#eee; border:1px solid #444; border-radius:2px; padding:1px 3px; }
+.ps-img { height:150px; background:#000; border:1px dashed #444; display:flex; align-items:center; justify-content:center; overflow:hidden; color:#666; font-size:10px; text-align:center; }
+.ps-img img { max-width:100%; max-height:100%; object-fit:contain; }
+.ps-img.filled { border-style:solid; }
+.ps-btns { display:flex; gap:4px; }
+.ps-btns button { flex:1; height:22px; font-size:10px; cursor:pointer; border:1px solid #555; background:#2a2a2a; color:#eee; border-radius:3px; padding:0 3px; }
+.ps-btns button:hover { background:#3a3a3a; }
+.ps-btns button.narrow { flex:0 0 26px; }
+
+#previewHint { height:22px; padding:3px 6px; font-size:11px; color:#bbb; background:#222; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 0 22px; }
+
+@media (max-width: 900px) {
+  :root { --panel: 300px; }
+  #controls { font-size:10px; }
+  .tabBtn { font-size:10px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="controls">
+    <h3>Helper of EIF</h3>
+    <details id="guide" open>
+      <summary>How to use</summary>
+      <ol>
+        <li><b>Working folder:</b> choose one folder (for example Downloads or the batch folder). The app reads, in one go: the Excel files named like <b>EIF-Building_batch4A_master</b> and <b>EIF-Non-Building_batch4A_master</b> (both are loaded and combined), the PDFs in the <b>reference plan</b> subfolder (named by EIF number), the drawing JSON files in the <b>photolocation</b> subfolder, and the <b>.txt</b> file name as the 3D map API key.</li>
+        <li><b>Excel file:</b> if the Excel files were not found in the folder, choose them here (one or both; building and non-building both work). The Excel status box shows which files and sheets are in use and whether the data was read.</li>
+        <li><b>Pick an EIF</b> with the arrows or the drop-down. Use the PIC filter to list one person's EIFs only.</li>
+        <li><b>Tabs:</b> Basemap (draw lines), 3D Map (height / heading / pitch, Front / Back / Left / Right), Data (green columns are editable), PDF, Google Map and Photo Sheet (experimental).</li>
+        <li><b>Draw:</b> press Line, click start and end (arrow at the end). Delete removes the last line, Clear removes all. Each EIF keeps its own lines. When you open an EIF, its JSON in the photolocation folder is loaded automatically. Export JSON saves <b>&lt;EIF&gt;.json</b> into the photolocation folder (Chrome or Edge ask for that folder once per visit; other browsers download the file).</li>
+        <li><b>Screenshot</b> copies the current map to the clipboard and fills the next Photo Sheet slot.</li>
+        <li>Data tab edits stay in the page only. Use Export CSV / Export Excel in the Data tab before closing.</li>
+      </ol>
+    </details>
+    <hr>
+    <label for="folderInput">1. Working folder (Excel, reference plan, photolocation, API key .txt):</label>
+    <input id="folderInput" type="file" webkitdirectory multiple title="Choose the folder that holds the master Excel files, the reference plan and photolocation folders and the API key .txt">
+    <div id="folderStatus">Choose the folder once: the master Excel files, PDFs in <b>reference plan</b>, JSON in <b>photolocation</b> and the <b>.txt</b> API key are read automatically.</div>
+    <div id="apiKeyStatus"></div>
+    <hr>
+    <label>EIF Number:</label>
+    <div class="eif-row">
+      <button id="eifUpBtn" class="eif-nav" title="Previous EIF">&#9650;</button>
+      <input id="eifNo" type="text" readonly>
+      <button id="eifDownBtn" class="eif-nav" title="Next EIF">&#9660;</button>
+      <select id="eifDropdown" title="Jump to EIF" style="flex:1;margin-top:0!important;height:24px;font-size:11px;background:#1a1a1a;color:#8f8;border:1px solid #3a5a3a;border-radius:3px;padding:2px;"></select>
+    </div>
+    <div id="currentEifName"></div>
+    <div class="row">
+      <label>Easting (HK1980):<input id="easting" type="number" step="0.001" readonly></label>
+      <label>Northing (HK1980):<input id="northing" type="number" step="0.001" readonly></label>
+    </div>
+    <div class="link-row"><button id="openOfficial3dBtn">3d.map.gov.hk</button><button id="openGoogleMapsBtn">Google Maps</button></div>
+    <div class="link-row"><button id="openStreetViewBtn">Street View</button><button id="openGeoinfoBtn">GeoInfo Map</button></div>
+    <hr>
+    <label>2. Excel file (building and / or non-building master):
+      <input id="excelFile" type="file" accept=".xlsx,.xlsm,.xls,.csv" multiple>
+    </label>
+    <div id="excelStatus"></div>
+    <hr>
+    <div style="margin-top:4px;font-size:11px;color:#ccc;font-weight:bold;">3D Map Controls</div>
+    <div class="cartesian-row">
+      <label>Height (m):<input id="height3d" type="number" value="300" step="1" min="10" max="700" readonly></label>
+      <label>Heading (&deg;):<input id="heading3d" type="number" value="0" step="0.1" min="0" max="360" readonly></label>
+      <label>Pitch (&deg;):<input id="pitch3d" type="number" value="-45" step="0.1" min="-70" max="-30" readonly></label>
+    </div>
+    <div class="preset-row">
+      <button id="presetFrontBtn" title="Front view">Front</button>
+      <button id="presetBackBtn" title="Back view">Back</button>
+      <button id="presetLeftBtn" title="Left side view">Left</button>
+      <button id="presetRightBtn" title="Right side view">Right</button>
+    </div>
+    <div class="preset-row" title="Prototype camera presets for the three report photos">
+      <button id="camGroundBtn" title="Ground-floor facility: close, shallow angle">Ground floor</button>
+      <button id="camOverviewBtn" title="Building overview: oblique view from further back">Overview</button>
+      <button id="camCatchBtn" title="Facility and catchment: wide, keeps the current heading">Catchment</button>
+    </div>
+    <button id="load3dBtn" style="margin-top:4px;">Load / Reload 3D Map</button>
+    <hr>
+    <div style="margin-top:4px;font-size:10px;color:#ccc;">PIC Filter (left panel):</div>
+    <select id="picFilterPanel" title="Filter EIF list by Person-In-charge" style="margin-top:2px;height:24px;font-size:11px;background:#1a1a1a;color:#8f8;border:1px solid #3a5a3a;border-radius:3px;padding:2px;"><option value="">All</option></select>
+    <hr>
+    <div style="margin-top:4px;font-size:10px;color:#ccc;">Basemap draw (Line only):</div>
+    <div class="link-row" style="margin-top:2px;">
+      <button type="button" id="drawLineBtn" class="drawModeBtn">Line</button>
+      <button type="button" id="drawDeleteBtn" title="Delete last line">Delete</button>
+      <button type="button" id="drawClearBtn" title="Clear all lines">Clear</button>
+    </div>
+    <div class="link-row" style="margin-top:3px;">
+      <button type="button" id="exportJsonBtn">Export JSON (HK1980)</button>
+      <button type="button" id="importJsonBtn">Import JSON</button>
+    </div>
+    <input id="importJsonFile" type="file" accept=".json,application/json" hidden>
+    <button type="button" id="jsonFolderBtn" style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
+    <div id="jsonFolderStatus"></div>
+    <div id="drawHint">Line: 1st click = start, 2nd click = end (arrow at end). Colors: 1=red, 2=yellow, 3=green, 4+=purple. JSON = CustomGraphics format, HK1980 grid, saved as &lt;EIF&gt;.json.</div>
+    <hr>
+    <div id="status"></div>
+  </section>
+  <section id="preview">
+    <div id="previewHeader">
+      <span class="title">Map Preview</span>
+      <div id="tabBar">
+        <button class="tabBtn active" data-tab="geoinfo">Basemap</button>
+        <button class="tabBtn" data-tab="3d">3D Map</button>
+        <!-- <button class="tabBtn" data-tab="data">Data</button> -->
+        <button class="tabBtn" data-tab="pdf">PDF</button>
+        <button class="tabBtn" data-tab="google">Google Map</button>
+        <!-- <button class="tabBtn" data-tab="photo" title="Experimental: EIF photo sheet (Sheet 2 &amp; 3 of 3)">Photo Sheet</button> -->
+      </div>
+      <select id="pdfFileSelect" class="hidden" title="PDF files in the working folder matching this EIF"></select>
+      <select id="basemapSelect" title="Basemap source">
+        <option value="landsd-topo" selected>LandsD Topo</option>
+        <option value="landsd-vector">CSDI Vector</option>
+        <option value="landsd-imagery">LandsD Imagery</option>
+        <option value="esri-imagery">ArcGIS Imagery</option>
+        <option value="esri-street">ArcGIS Street</option>
+        <option value="esri-topo">ArcGIS Topo</option>
+      </select>
+      <div id="shotWrap">
+        <button id="screenshotBtn" title="Copy preview screenshot to clipboard">Screenshot</button>
+        <button id="resetViewBtn" title="Reset zoom / view">Reset view</button>
+        <span id="shotMsg"></span>
+      </div>
+    </div>
+    <div id="mapArea">
+      <div id="cesiumContainer"></div>
+      <iframe id="googleFrame" title="Google Map Preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+      <iframe id="pdfFrame" title="PDF Preview"></iframe>
+      <div id="geoinfoContainer" class="active"></div>
+      <div id="photoPane">
+        <div id="photoHeader">
+          <span class="mb-title">Photo Sheet</span>
+          <span class="mb-info" id="photoInfo">Experimental - 3D screenshots are added to the next empty slot.</span>
+          <label title="No street view photo: slot 1 = Overview, slot 2 = Catchment"><input type="checkbox" id="psNoStreet"> No street view</label>
+          <button id="psPasteBtn" title="Paste image from clipboard into the next empty slot">Paste</button>
+          <button id="psClearAllBtn">Clear all</button>
+          <button id="psPdfBtn" class="primary" title="Download Sheet 2 &amp; 3 of 3 as PDF named by EIF number">Download PDF</button>
+        </div>
+        <div id="psSlots"></div>
+        <input id="psUploadInput" type="file" accept="image/*" hidden>
+      </div>
+      <div id="masterBatchPane">
+        <div id="masterBatchHeader">
+          <span class="mb-title">EIF Master Batch</span>
+          <span class="mb-info" id="masterBatchInfo"></span>
+          <div class="mb-filter">
+            <span>PIC:</span>
+            <select id="picFilter" title="Filter by Person-In-charge"><option value="">All</option></select>
+          </div>
+          <button id="autoCalcBtn" title="Sum all In-use percentages into Total">Auto Total</button>
+          <button id="exportTableBtn2" title="Export all rows to CSV">Export CSV</button>
+          <button id="exportXlsxBtn2" title="Export all rows to Excel">Export Excel</button>
+        </div>
+        <div id="masterBatchTableWrap">
+          <div class="mb-section">
+            <table class="mb-table" id="mbTable1"><thead><tr id="mbHead1"></tr></thead><tbody id="mbBody1"></tbody></table>
+          </div>
+          <div class="mb-section">
+            <table class="mb-table" id="mbTable2"><thead><tr id="mbHead2"></tr></thead><tbody id="mbBody2"></tbody></table>
+          </div>
+          <div class="mb-section">
+            <table class="mb-table" id="mbTable3"><thead><tr id="mbHead3"></tr></thead><tbody id="mbBody3"></tbody></table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="previewHint">Load table data (Excel or paste), then use EIF arrows or dropdown to navigate. Green columns in the Data tab are editable.</div>
+  </section>
+</div>
+<script>
+/* ===== Column definitions (39 columns) ===== */
+const COLUMNS = [
+  { short:'Type', name:'Type', editable:false },
+  { short:'EIF_NO', name:'EIF_NO', editable:false },
+  { short:'Team', name:'Inspection Team Initials', editable:false },
+  { short:'Date', name:'Date', editable:false },
+  { short:'Dig.Data', name:'Digital Data', editable:false },
+  { short:'UAV', name:'UAV', editable:false },
+  { short:'Site Visit', name:'Site Visit', editable:false },
+  { short:'New?(Y/N)', name:'Newly constructed facility (Y/N)', editable:true, type:'select', options:['','Y','N'],
+    tip:'Newly constructed facility (Y/N) (Yes if not seen in Ginfo base map)' },
+  { short:'Coord.Src', name:'Coordinate Source', editable:false },
+  { short:'Easting', name:'Easting', editable:false },
+  { short:'Northing', name:'Northing', editable:false },
+  { short:'Squatter?(Y/N)', name:'Squatter Number Evident (Y/N)', editable:false },
+  { short:'Squatter No.', name:'Squatter Number', editable:false },
+  { short:'Fac.Group', name:'Facility Group', editable:false },
+  { short:'Fac.Type', name:'Facility Type', editable:false },
+  { short:'Detail', name:'Detail (if any)', editable:false },
+  { short:'Bldg Class', name:'Building Class', editable:true, type:'select', options:['','B1','B2','B3','B4','B5','B6'],
+    tip:'Building Class\nB1: Isolated Building (<=3 storeys)\nB2: (do not use) Cluster of >=2 B1\'s\nB3: Building (4 to 10 storeys)\nB4: Multistorey (11 to 20 storeys)\nB5: Multistorey (>20 storeys)\nB6: Sensitive Structure' },
+  { short:'P/T/M', name:'P/T/M', editable:true, type:'select', options:['','P','T','M'],
+    tip:'P (Permanent) / T (Temporary) / M (Mixed P and T; for B2)' },
+  { short:'B6 Detail', name:'Detail (for B6)', editable:true },
+  { short:'Strength', name:'Strength', editable:true, type:'select', options:['','S1','S2','S3'],
+    tip:'Strength\nS1: Flimsy (Wood, corrugated metal)\nS2: Solid (Brick, Stone)\nS3: Massive (R/C Structure, container)' },
+  { short:'Str.Comment', name:'Comment on Building Strength', editable:true },
+  { short:'Material', name:'Material of Building', editable:true, type:'select', options:['','M1','M2','M3','M4','M5','M6','M7'],
+    tip:'Material of Building\nM1: Wood\nM2: Brick\nM3: Concrete\nM4: Corrugated Metal\nM5: Stone\nM6: Container\nM7: Other' },
+  { short:'M7 Detail', name:'Details for M7', editable:true },
+  { short:'Storeys', name:'Number of Storeys', editable:true, type:'select', options:['','0','1','2','3','4','5','6','7','8','9','10','11','21'],
+    tip:'Number of Storeys\n\'11\' for 11-20 storeys / \'21\' for >20 storeys' },
+  { short:'%RIC(use)', name:'% Res/Ind/Com (In use)', editable:true },
+  { short:'%RIC(!use)', name:'% Res/Ind/Com (Not in use)', editable:true },
+  { short:'Use(Bldg)', name:'Use (Building Dictionary)', editable:true, type:'select',
+    options:['','Residential Building','Commercial','Hotel_Hostel','Office','Site Office','Work Shop','Factory','Hospital','Clinic','School','Gymnasium','Swimming Pool','Club House','Electric Substation','Pump House','Electricity Room','Water Tank','Water Meter Room','Ventilation Building','Toilet','Changing Room','Guard House','Guard Room','Warehouse','Storage','Petrol Station','Dangerous Goods Storage','WIP','Others','Temple','Pagoda','Tsz Tong','Sheltered Store','Prison','Barrack','Animal House','Aviary','Chicken Farm','Pigsty','Greenhouse','Plant Nursery','Canteen','Kitchen','Staircase','Hydrant','Lavatory','Restroom','Shelter','Ruin','Metre Room','Refuse Collection Point','Pavilion','Columbarium','Kiln','Control Station','Subway','Foundation','Tunnel Portal','Open Space','Playground','Sitting-Out Area'],
+    tip:'Use terms in "Building Dictionary" (leave blank if 0%)' },
+  { short:'%Lob(use)', name:'% Lobby (In use)', editable:true },
+  { short:'%Lob(!use)', name:'% Lobby (Not in use)', editable:true },
+  { short:'%CP(use)', name:'% Car Park (In use)', editable:true },
+  { short:'%CP(!use)', name:'% Car Park (Not in use)', editable:true },
+  { short:'%Oth(use)', name:'% Other (In use)', editable:true },
+  { short:'%Oth(!use)', name:'% Other (Not in use)', editable:true },
+  { short:'Use(Oth)', name:'Use (Other)', editable:true, type:'select',
+    options:['','Residential Building','Commercial','Hotel_Hostel','Office','Site Office','Work Shop','Factory','Hospital','Clinic','School','Gymnasium','Swimming Pool','Club House','Electric Substation','Pump House','Electricity Room','Water Tank','Water Meter Room','Ventilation Building','Toilet','Changing Room','Guard House','Guard Room','Warehouse','Storage','Petrol Station','Dangerous Goods Storage','WIP','Others','Temple','Pagoda','Tsz Tong','Sheltered Store','Prison','Barrack','Animal House','Aviary','Chicken Farm','Pigsty','Greenhouse','Plant Nursery','Canteen','Kitchen','Staircase','Hydrant','Lavatory','Restroom','Shelter','Ruin','Metre Room','Refuse Collection Point','Pavilion','Columbarium','Kiln','Control Station','Subway','Foundation','Tunnel Portal','Open Space','Playground','Sitting-Out Area'],
+    tip:'Use terms in "Building Dictionary" (leave blank if 0%)' },
+  { short:'Total', name:'Total', editable:true },
+  { short:'Occ.Deg', name:'Degree of Occupancy', editable:true, type:'select', options:['','N','L','Y'],
+    tip:'Degree of Occupancy\nN: Not-in-use habitable facility\nL: Low frequency usage\nY: Facility in use' },
+  { short:'Comments', name:'General Comments', editable:false },
+  { short:'PIC', name:'Person-In-charge', editable:false },
+  { short:'Batch', name:'Batch', editable:false },
+];
+
+const PIC_COL = 37;   /* Person-In-charge column */
+const HEADER_ALIASES = {
+  0:['type'], 1:['eif_no','eif no','eifno','eif','eif number'],
+  2:['inspection team initials','team','initials'], 3:['date'],
+  4:['digital data'], 5:['uav'], 6:['site visit'],
+  7:['newly constructed facility','newly constructed','new'],
+  8:['coordinate source','cooridnate source','coord source','coord.src'],
+  9:['easting'], 10:['northing'],
+  11:['squatter number evident','squatter evident','squatter?(y/n)'],
+  12:['squatter number','squatter no','squatter'],
+  13:['facility group','fac.group'], 14:['facility type','fac.type'],
+  15:['detail (if any)','detail'],
+  16:['building class','bldg class'], 17:['p/t/m','permanent/temporary'],
+  18:['detail (for b6)','b6 detail','detail (for b6):'],
+  19:['strength'], 20:['comment on building strength','strength comment','str.comment'],
+  21:['material of building','material'], 22:['details for m7','m7 detail','m7'],
+  23:['number of storeys','storeys','no. of storeys'],
+  24:['percentage of residential, industrial, commercial (in use)','% res/ind/com (in use)','%ric(use)'],
+  25:['percentage of residential, industrial, commercial (not in use)','% res/ind/com (not in use)','%ric(!use)'],
+  26:['use (building dictionary)','use (bldg)','use(bldg)'],
+  27:['percentage of lobby (in use)','% lobby (in use)','%lob(use)'],
+  28:['percentage of lobby (not in use)','% lobby (not in use)','%lob(!use)'],
+  29:['percentage of car park (in use)','% car park (in use)','%cp(use)'],
+  30:['percentage of car park (not in use)','% car park (not in use)','%cp(!use)'],
+  31:['percentage of other (in use)','% other (in use)','%oth(use)'],
+  32:['percentage of other (not in use)','% other (not in use)','%oth(!use)'],
+  33:['use (other)','use(oth)'], 34:['total'],
+  35:['degree of occupancy','occ.deg','degree of occupancy of building structure'],
+  36:['general comments','comments'], 37:['person-in-charge','person in charge','pic'],
+  38:['batch'],
+};
+
+const ROW_GROUPS = [
+  [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],
+  [16,17,18,19,20,21,22,23],
+  [24,25,26,27,28,29,30,31,32,33,34,35,36,37,38]
+];
+
+/* ===== State ===== */
+let eifList = [], eifIndex = -1, currentTab = 'geoinfo';
+let tableData = [];
+let geoMap = null, geoMarker = null;
+let drawLineMode = false, drawDraft = [], drawLines = [], drawClickBound = false;
+const drawingsByEif = new Map();   /* EIF -> its lines, so every EIF keeps its own drawing */
+let photoDirHandle = null;         /* photolocation folder chosen for saving (File System Access API) */
+let currentLat = 22.27812, currentLon = 114.15252, currentEasting = 833756, currentNorthing = 815473;
+let picFilterValue = '';
+
+/* Working folder (auto-read API key .txt + EIF PDFs) */
+let folderFiles = { txt: [], pdf: [], json: [], excel: [] };   /* items: { name, dir, key, lastModified, getFile: async () => File } */
+let pdfBlobUrl = null;
+
+/* 3D map state */
+let viewer = null;
+let apiKey = '';
+let baseHeading3d = 0;
+
+/* Excel currently in use (name and sheet are shown in the Excel status box and the Data tab) */
+let excelInUse = [];   /* [{ fileName, sheetName, kind }] */
+
+/* Drawing line colors: 1st=red, 2nd=yellow, 3rd=green, 4th+=purple */
+const DRAW_COLORS = [
+  [255, 0, 0, 179],       // red
+  [255, 255, 0, 179],     // yellow
+  [0, 176, 80, 179],      // green
+  [191, 64, 255, 179]     // bright purple
+];
+function drawColorRgba(idx) {
+  const c = DRAW_COLORS[Math.min(idx, DRAW_COLORS.length - 1)];
+  return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (c[3] / 255) + ')';
+}
+function drawColorArray(idx) {
+  return DRAW_COLORS[Math.min(idx, DRAW_COLORS.length - 1)];
+}
+
+/* ===== Basemap config ===== */
+const VT_BASE = 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/vt/basemap/WGS84';
+const VT_STYLE = VT_BASE + '/resources/styles/root.json';
+const VT_TILES = VT_BASE + '/tile/{z}/{y}/{x}.pbf';
+const VT_GLYPHS = VT_BASE + '/resources/fonts/{fontstack}/{range}.pbf';
+const VT_SPRITE = VT_BASE + '/resources/sprites/sprite';
+const VT_MAXZOOM = 15;
+
+const BASEMAPS = {
+  'landsd-vector': { type: 'vector', label: 'CSDI Vector (LandsD)' },
+  'landsd-imagery': { type:'raster', tiles:['https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/imagery/WGS84/{z}/{x}/{y}.png'], maxzoom:20, attribution:'Imagery from Lands Department' },
+  'landsd-topo': { type:'raster', tiles:['https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png'], maxzoom:20, attribution:'Map from Lands Department' },
+  'esri-imagery': { type:'raster', tiles:['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], maxzoom:19, attribution:'Esri, Maxar, Earthstar Geographics' },
+  'esri-street': { type:'raster', tiles:['https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'], maxzoom:19, attribution:'Esri, HERE, Garmin, USGS' },
+  'esri-topo': { type:'raster', tiles:['https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'], maxzoom:19, attribution:'Esri, USGS, NOAA' }
+};
+let currentBasemap = 'landsd-topo';
+
+/* ===== Utility ===== */
+const $ = id => document.getElementById(id);
+function setStatus(s) { $('status').textContent = s; }
+
+/* ===== Coordinate transformation: HK1980 Grid <-> WGS84 (ITRF96) geographic =====
+   Follows the LandsD Geodetic Survey formulae (tformAPI_manual / 7P_ITRF96_HK80_V1):
+   1) Transverse Mercator (International 1924 ellipsoid) : HK1980 grid <-> HK80 geodetic
+   2) Geodetic <-> geocentric Cartesian XYZ
+   3) 7-parameter (Bursa-Wolf) similarity transformation : HK80 <-> ITRF96
+   4) Cartesian <-> geodetic on the WGS84 (GRS80) ellipsoid
+   Verified against the LandsD check point (22 29 08.777176N, 114 00 01.079932E <-> N 838477.970, E 818097.267) to 2 mm. */
+const ELL_INT1924 = { a: 6378388.0, f: 1 / 297.0 };
+const ELL_WGS84 = { a: 6378137.0, f: 1 / 298.257223563 };
+const HK80_LAT0 = (22 + 18 / 60 + 43.68 / 3600) * Math.PI / 180;   /* 22 18 43.68 N */
+const HK80_LON0 = (114 + 10 / 60 + 42.80 / 3600) * Math.PI / 180;  /* 114 10 42.80 E */
+const HK80_N0 = 819069.80, HK80_E0 = 836694.05, HK80_K0 = 1.0;
+const ARCSEC = Math.PI / 648000;
+/* [dX, dY, dZ (m), rX, rY, rZ (arc-sec), scale (ppm)] */
+const HK80_TO_ITRF96 = [-162.619, -276.959, -161.764, -0.067753, 2.243648, 1.158828, -1.094246];
+const ITRF96_TO_HK80 = [162.619, 276.961, 161.763, 0.067741, -2.243649, -1.158827, 1.094239];
+
+function meridianArc(phi, ell) {
+  const e2 = 2 * ell.f - ell.f * ell.f;
+  const A0 = 1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 * e2 * e2 / 256;
+  const A2 = 3 / 8 * (e2 + e2 * e2 / 4 + 15 * e2 * e2 * e2 / 128);
+  const A4 = 15 / 256 * (e2 * e2 + 3 * e2 * e2 * e2 / 4);
+  const A6 = 35 * e2 * e2 * e2 / 3072;
+  return ell.a * (A0 * phi - A2 * Math.sin(2 * phi) + A4 * Math.sin(4 * phi) - A6 * Math.sin(6 * phi));
+}
+function tmForward(lat, lon, ell) {
+  const e2 = 2 * ell.f - ell.f * ell.f;
+  const sinL = Math.sin(lat), cosL = Math.cos(lat), t = Math.tan(lat);
+  const nu = ell.a / Math.sqrt(1 - e2 * sinL * sinL);
+  const rho = ell.a * (1 - e2) / Math.pow(1 - e2 * sinL * sinL, 1.5);
+  const psi = nu / rho, w = lon - HK80_LON0;
+  const M = meridianArc(lat, ell) - meridianArc(HK80_LAT0, ell);
+  const N = HK80_N0 + HK80_K0 * (M + nu * sinL * (w * w / 2 * cosL + Math.pow(w, 4) / 24 * Math.pow(cosL, 3) * (4 * psi * psi + psi - t * t)));
+  const E = HK80_E0 + HK80_K0 * nu * (w * cosL + Math.pow(w, 3) / 6 * Math.pow(cosL, 3) * (psi - t * t));
+  return { E: E, N: N };
+}
+function tmInverse(E, N, ell) {
+  const e2 = 2 * ell.f - ell.f * ell.f;
+  const Mp = meridianArc(HK80_LAT0, ell) + (N - HK80_N0) / HK80_K0;
+  let phi = HK80_LAT0;
+  for (let i = 0; i < 20; i++) phi += (Mp - meridianArc(phi, ell)) / (ell.a * (1 - e2 / 4 - 3 * e2 * e2 / 64));
+  const sinP = Math.sin(phi), t = Math.tan(phi);
+  const nu = ell.a / Math.sqrt(1 - e2 * sinP * sinP);
+  const rho = ell.a * (1 - e2) / Math.pow(1 - e2 * sinP * sinP, 1.5);
+  const psi = nu / rho, x = (E - HK80_E0) / HK80_K0;
+  const lat = phi - t / (HK80_K0 * rho) * (x * x / (2 * nu))
+    + t / (HK80_K0 * rho) * (Math.pow(x, 4) / (24 * Math.pow(nu, 3))) * (4 * psi * psi + 9 * psi * (1 - t * t) + 12 * t * t);
+  const lon = HK80_LON0 + (1 / Math.cos(phi)) * (x / nu - Math.pow(x, 3) / (6 * Math.pow(nu, 3)) * (psi + 2 * t * t));
+  return { lat: lat, lon: lon };
+}
+function geodeticToXyz(lat, lon, h, ell) {
+  const e2 = 2 * ell.f - ell.f * ell.f;
+  const nu = ell.a / Math.sqrt(1 - e2 * Math.sin(lat) * Math.sin(lat));
+  return [(nu + h) * Math.cos(lat) * Math.cos(lon), (nu + h) * Math.cos(lat) * Math.sin(lon), (nu * (1 - e2) + h) * Math.sin(lat)];
+}
+function xyzToGeodetic(p, ell) {
+  const e2 = 2 * ell.f - ell.f * ell.f, b = ell.a * (1 - ell.f), ep2 = (ell.a * ell.a - b * b) / (b * b);
+  const r = Math.hypot(p[0], p[1]), th = Math.atan2(p[2] * ell.a, r * b);
+  const lon = Math.atan2(p[1], p[0]);
+  let lat = Math.atan2(p[2] + ep2 * b * Math.pow(Math.sin(th), 3), r - e2 * ell.a * Math.pow(Math.cos(th), 3));
+  let h = 0;
+  for (let i = 0; i < 5; i++) {
+    const nu = ell.a / Math.sqrt(1 - e2 * Math.sin(lat) * Math.sin(lat));
+    h = r / Math.cos(lat) - nu;
+    lat = Math.atan2(p[2], r * (1 - e2 * nu / (nu + h)));
+  }
+  return { lat: lat, lon: lon, h: h };
+}
+function helmert7(p, t) {
+  const k = 1 + t[6] * 1e-6, rx = t[3] * ARCSEC, ry = t[4] * ARCSEC, rz = t[5] * ARCSEC;
+  return [
+    t[0] + k * p[0] + rz * p[1] - ry * p[2],
+    t[1] - rz * p[0] + k * p[1] + rx * p[2],
+    t[2] + ry * p[0] - rx * p[1] + k * p[2]
+  ];
+}
+/* HK1980 grid (E, N in metres) -> WGS84 geographic in decimal degrees (DDD.DDDDDD) */
+function hk1980ToWgs84(E, N) {
+  const g = tmInverse(E, N, ELL_INT1924);
+  const xyz = helmert7(geodeticToXyz(g.lat, g.lon, 0, ELL_INT1924), HK80_TO_ITRF96);
+  const w = xyzToGeodetic(xyz, ELL_WGS84);
+  return { lat: w.lat * 180 / Math.PI, lon: w.lon * 180 / Math.PI };
+}
+/* WGS84 geographic (decimal degrees) -> HK1980 grid (E, N in metres) */
+function wgs84ToHk1980(lat, lon) {
+  const xyz = helmert7(geodeticToXyz(lat * Math.PI / 180, lon * Math.PI / 180, 0, ELL_WGS84), ITRF96_TO_HK80);
+  const g = xyzToGeodetic(xyz, ELL_INT1924);
+  return tmForward(g.lat, g.lon, ELL_INT1924);
+}
+function updateCurrent() {
+  const E = parseFloat($('easting').value), N = parseFloat($('northing').value);
+  if (isNaN(E) || isNaN(N)) return false;
+  currentEasting = E; currentNorthing = N;
+  const p = hk1980ToWgs84(E, N);
+  currentLat = p.lat; currentLon = p.lon;
+  return true;
+}
+
+/* ===== Google Map ===== */
+function updateGoogle() {
+  if (!updateCurrent()) return;
+  const lat = currentLat.toFixed(6), lon = currentLon.toFixed(6);
+  $('googleFrame').src = 'https://maps.google.com/maps?q=' + lat + ',' + lon + '&z=18&t=m&output=embed';
+}
+
+/* ===== Working folder: master Excel files, reference plan PDFs, photolocation JSON, API key .txt =====
+   Browsers cannot list a folder on their own, so the user chooses it with a plain
+   <input type="file" webkitdirectory> (same mechanism as the Excel chooser). */
+const REFPLAN_DIR = /^reference[\s_-]*plans?$/i;
+const PHOTO_DIR = /^photo[\s_-]*locations?$/i;
+const EXCEL_MASTER_NAME = /eif.*master/i;
+const NON_BUILDING_NAME = /non[\s_-]*building/i;
+function extOf(name) { const m = /\.([a-z0-9]+)$/i.exec(name || ''); return m ? m[1].toLowerCase() : ''; }
+
+/* Folder chosen with the native chooser: keep the files directly inside it and inside its
+   "reference plan" / "photolocation" subfolders (the rest of a big folder such as Downloads is ignored) */
+function onFolderInputSelected(e) {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  const items = [];
+  files.forEach(f => {
+    const parts = (f.webkitRelativePath || f.name).split('/');
+    const dir = parts.length === 2 ? '' : (parts.length === 3 && (REFPLAN_DIR.test(parts[1]) || PHOTO_DIR.test(parts[1])) ? parts[1] : null);
+    if (dir === null) return;
+    items.push({ name: f.name, dir, key: (dir ? dir + '/' : '') + f.name, lastModified: f.lastModified, getFile: async () => f });
+  });
+  const folderName = (files[0].webkitRelativePath || '').split('/')[0] || 'selected folder';
+  applyFolderScan(items, folderName).catch(err => { console.error(err); setStatus('Folder read failed: ' + (err.message || err)); });
+}
+
+/* Newest building and newest non-building master Excel among the matching files */
+function pickMasterExcels(items) {
+  const newest = list => list.slice().sort((a, b) => b.lastModified - a.lastModified)[0];
+  const isNonBuilding = it => NON_BUILDING_NAME.test(it.name);
+  return [newest(items.filter(it => !isNonBuilding(it))), newest(items.filter(isNonBuilding))].filter(Boolean);
+}
+
+async function applyFolderScan(items, folderName) {
+  folderFiles = { txt: [], pdf: [], json: [], excel: [] };
+  items.forEach(it => {
+    const ext = extOf(it.name);
+    const root = !it.dir;
+    if (ext === 'txt' && root) folderFiles.txt.push(it);
+    else if (ext === 'pdf' && (root || REFPLAN_DIR.test(it.dir))) folderFiles.pdf.push(it);
+    else if (ext === 'json' && (root || PHOTO_DIR.test(it.dir))) folderFiles.json.push(it);
+    else if (root && /^(xlsx|xlsm|xls)$/.test(ext) && EXCEL_MASTER_NAME.test(it.name) && !it.name.startsWith('~$')) folderFiles.excel.push(it);
+  });
+  folderFiles.pdf.sort((a, b) => a.key.localeCompare(b.key));
+  folderFiles.json.sort((a, b) => a.key.localeCompare(b.key));
+  /* API key = .txt filename without extension; prefer the longest token-like name if several */
+  const keys = folderFiles.txt.map(f => f.name.replace(/\.txt$/i, '').trim()).filter(Boolean)
+    .sort((a, b) => (/\s/.test(a) - /\s/.test(b)) || (b.length - a.length));
+  if (keys.length) {
+    apiKey = keys[0];
+    $('apiKeyStatus').textContent = 'API key auto-read: ' + apiKey.substring(0, 8) + '... (' + keys[0] + '.txt)' + (keys.length > 1 ? ' [' + keys.length + ' .txt files, longest used]' : '');
+    $('apiKeyStatus').style.color = '#81c784';
+  } else {
+    apiKey = '';
+    $('apiKeyStatus').textContent = 'No .txt API key file found in folder.';
+    $('apiKeyStatus').style.color = '#ff8a80';
+  }
+  const excels = pickMasterExcels(folderFiles.excel);
+  const inDir = (list, re) => list.filter(f => f.dir && re.test(f.dir)).length;
+  $('folderStatus').textContent = 'Folder "' + folderName + '": ' + folderFiles.pdf.length + ' PDF (' + inDir(folderFiles.pdf, REFPLAN_DIR) + ' in reference plan), '
+    + folderFiles.json.length + ' JSON (' + inDir(folderFiles.json, PHOTO_DIR) + ' in photolocation), ' + excels.length + ' master Excel, ' + folderFiles.txt.length + ' .txt.'
+    + (excels.length ? '' : ' No EIF master Excel found: choose it in step 2.');
+  setStatus('Working folder read.');
+  photoDirHandle = null;                 /* a new working folder: ask for the save folder again */
+  updateJsonFolderStatus();
+  updatePdf();
+  autoLoadDrawings($('eifNo').value.trim());
+  if (excels.length) await loadExcelFiles(await Promise.all(excels.map(it => it.getFile())));
+}
+
+/* ===== PDF ===== */
+/* Files of the list whose name contains the EIF number (any prefix / suffix; "/" -> "_", "-" or removed) */
+function folderMatchesForEif(list, eifNo) {
+  const raw = (eifNo || '').trim().toLowerCase();
+  if (!raw) return [];
+  const variants = [raw.replace(/\//g, '_'), raw.replace(/\//g, '-'), raw.replace(/\//g, ''), raw];
+  return list.filter(f => { const n = f.name.toLowerCase(); return variants.some(v => n.includes(v)); });
+}
+function setPdfFrameBlank(hint) {
+  const frame = $('pdfFrame');
+  pdfShowSeq++;
+  if (pdfBlobUrl) { URL.revokeObjectURL(pdfBlobUrl); pdfBlobUrl = null; }
+  frame.src = 'about:blank';
+  $('pdfFileSelect').classList.add('hidden');
+  if (hint && currentTab === 'pdf') $('previewHint').textContent = hint;
+}
+/* Chrome's PDF viewer titles a blob: URL with its random id (e.g. "3d431b0f-a6...").
+   Writing the real file name into the PDF /Title (in memory only - the file on disk is untouched)
+   makes the viewer show it. Falls back to the original file if pdf-lib or the PDF is a problem. */
+const PDF_LIB_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+const PDF_TITLE_MAX_BYTES = 40 * 1024 * 1024;
+let pdfLibPromise = null;
+function ensurePdfLib() {
+  if (window.PDFLib) return Promise.resolve();
+  if (!pdfLibPromise) {
+    pdfLibPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = PDF_LIB_URL; s.onload = resolve; s.onerror = () => { pdfLibPromise = null; reject(new Error('pdf-lib failed to load')); };
+      document.head.appendChild(s);
+    });
+  }
+  return pdfLibPromise;
+}
+async function pdfWithTitle(file) {
+  if (file.size > PDF_TITLE_MAX_BYTES) return file;
+  try {
+    await ensurePdfLib();
+    const doc = await PDFLib.PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false, ignoreEncryption: true });
+    doc.setTitle(file.name);
+    return new Blob([await doc.save()], { type: 'application/pdf' });
+  } catch (e) {
+    console.warn('PDF title not set, showing original file', e);
+    return file;
+  }
+}
+
+let pdfShowSeq = 0;
+async function showPdfItem(item, idx, total) {
+  const seq = ++pdfShowSeq;
+  try {
+    const file = await item.getFile();
+    const blob = await pdfWithTitle(file);
+    if (seq !== pdfShowSeq) return;                 /* a newer selection took over */
+    if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
+    pdfBlobUrl = URL.createObjectURL(blob);
+    $('pdfFrame').src = pdfBlobUrl;
+    if (currentTab === 'pdf') $('previewHint').textContent = 'PDF: ' + item.key + (total > 1 ? ' (' + (idx + 1) + ' of ' + total + ' matches - choose in the dropdown)' : '');
+  } catch (err) {
+    console.error(err);
+    setStatus('PDF open failed: ' + (err.message || err));
+  }
+}
+function updatePdf() {
+  if (currentTab !== 'pdf') return;   /* only load when the PDF tab is visible */
+  const eif = $('eifNo').value.trim();
+  const sel = $('pdfFileSelect');
+  if (!eif) { setPdfFrameBlank('PDF: select an EIF first.'); return; }
+  if (!folderFiles.pdf.length) {
+    /* No folder opened: fall back to a same-folder relative URL (works when served over http) */
+    const guess = eif.replace(/\//g, '_') + '.pdf';
+    setPdfFrameBlank();
+    $('pdfFrame').src = encodeURI(guess);
+    $('previewHint').textContent = 'PDF: no working folder opened - trying "' + guess + '" next to this HTML. Choose the working folder for auto-matching.';
+    return;
+  }
+  const matches = folderMatchesForEif(folderFiles.pdf, eif);
+  if (!matches.length) { setPdfFrameBlank('PDF: no file in the working folder contains "' + eif + '".'); return; }
+  const wanted = sel.dataset.eif === eif ? sel.value : '';
+  sel.innerHTML = '';
+  matches.forEach(m => { const o = document.createElement('option'); o.value = m.key; o.textContent = m.key; sel.appendChild(o); });
+  sel.dataset.eif = eif;
+  let idx = matches.findIndex(m => m.key === wanted);
+  if (idx < 0) idx = 0;
+  sel.value = matches[idx].key;
+  sel.classList.toggle('hidden', matches.length < 2);
+  showPdfItem(matches[idx], idx, matches.length);
+}
+
+/* ===== Basemap (MapLibre) ===== */
+async function loadVectorMapStyle() {
+  const res = await fetch(VT_STYLE);
+  if (!res.ok) throw new Error('Vector Map style HTTP ' + res.status);
+  const style = await res.json();
+  style.glyphs = VT_GLYPHS; style.sprite = VT_SPRITE;
+  style.sources = { esri: { type: 'vector', tiles: [VT_TILES], bounds: [113.246, 21.6687, 114.968, 23.0422], minzoom: 0, maxzoom: VT_MAXZOOM, scheme: 'xyz', attribution: 'Map from Lands Department' } };
+  if (Array.isArray(style.layers)) style.layers.forEach(ly => { if (ly.maxzoom != null && ly.maxzoom > VT_MAXZOOM + 1) ly.maxzoom = VT_MAXZOOM + 1; });
+  return style;
+}
+function rasterStyle(bm) {
+  return { version: 8, glyphs: VT_GLYPHS, sources: { basemap: { type: 'raster', tiles: bm.tiles, tileSize: 256, maxzoom: bm.maxzoom || 19, attribution: bm.attribution || '' } }, layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }] };
+}
+async function buildBasemapStyle(key) {
+  const bm = BASEMAPS[key] || BASEMAPS['landsd-vector'];
+  if (bm.type === 'vector') return loadVectorMapStyle();
+  return rasterStyle(bm);
+}
+
+/* ===== Drawing ===== */
+function fmtNum(n) { return (Math.round(n * 1e9) / 1e9).toString(); }
+
+/* Compute bearing in degrees from HK1980 coords (for arrow direction) */
+function bearingHk1980(E1, N1, E2, N2) {
+  const angle = Math.atan2(E2 - E1, N2 - N1);
+  return angle * 180 / Math.PI;
+}
+
+/* Build GeoJSON FeatureCollection for saved lines with per-line color + arrow */
+function savedFC() {
+  const feats = [];
+  drawLines.forEach((coords, idx) => {
+    const color = drawColorRgba(idx);
+    feats.push({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: coords },
+      properties: { color: color, idx: idx }
+    });
+    /* Arrow at the end point - larger and more visible */
+    const end = coords[coords.length - 1];
+    const start = coords[0];
+    const beforeEnd = coords[coords.length - 2];
+    const p1 = wgs84ToHk1980(beforeEnd[1], beforeEnd[0]);
+    const p2 = wgs84ToHk1980(end[1], end[0]);
+    const bearing = bearingHk1980(p1.E, p1.N, p2.E, p2.N);
+    /* Arrow head as a point with bearing for rotation; icon pre-rendered per colour (no font needed) */
+    feats.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: end },
+      properties: { color: color, bearing: bearing, isArrow: true, idx: idx, icon: arrowIconName(idx) }
+    });
+    /* Start point marker (small circle) */
+    feats.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: start },
+      properties: { color: color, isStart: true, idx: idx }
+    });
+  });
+  return { type: 'FeatureCollection', features: feats };
+}
+function draftFC() {
+  const feats = [];
+  if (drawDraft.length >= 2) {
+    feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: drawDraft.slice() }, properties: {} });
+  }
+  drawDraft.forEach(c => feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: { v: 1 } }));
+  return { type: 'FeatureCollection', features: feats };
+}
+
+/* Arrow-head icons: one canvas-drawn triangle per line colour, pointing north (rotated by bearing) */
+function arrowIconName(idx) { return 'draw-arrow-' + Math.min(idx, DRAW_COLORS.length - 1); }
+function ensureArrowIcons() {
+  DRAW_COLORS.forEach((c, i) => {
+    const name = arrowIconName(i);
+    if (geoMap.hasImage(name)) return;
+    const size = 48, cv = document.createElement('canvas');
+    cv.width = size; cv.height = size;
+    const ctx = cv.getContext('2d');
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 2); ctx.lineTo(size - 4, size - 4); ctx.lineTo(size / 2, size * 0.68); ctx.lineTo(4, size - 4); ctx.closePath();
+    ctx.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+    ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.stroke();
+    geoMap.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+  });
+}
+
+function ensureDrawLayers() {
+  if (!geoMap || !geoMap.isStyleLoaded()) return;
+  try {
+    ensureArrowIcons();
+    if (!geoMap.getSource('draw-lines')) {
+      geoMap.addSource('draw-lines', { type: 'geojson', data: savedFC() });
+      /* Line layer with per-feature color */
+      geoMap.addLayer({
+        id: 'draw-lines-line', type: 'line', source: 'draw-lines',
+        filter: ['==', '$type', 'LineString'],
+        paint: { 'line-color': ['get', 'color'], 'line-width': 4 }
+      });
+      /* Arrow layer: icon at the end point, rotated to the last segment's bearing */
+      geoMap.addLayer({
+        id: 'draw-lines-arrow', type: 'symbol', source: 'draw-lines',
+        filter: ['==', ['get', 'isArrow'], true],
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-size': 1,
+          'icon-rotate': ['get', 'bearing'],
+          'icon-rotation-alignment': 'map',
+          'icon-anchor': 'top',   /* tip of the arrow sits on the end point */
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true
+        }
+      });
+      /* Start point marker layer (small circle at line start) */
+      geoMap.addLayer({
+        id: 'draw-lines-start', type: 'circle', source: 'draw-lines',
+        filter: ['==', ['get', 'isStart'], true],
+        paint: {
+          'circle-radius': 5,
+          'circle-color': ['get', 'color'],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff'
+        }
+      });
+    } else {
+      geoMap.getSource('draw-lines').setData(savedFC());
+    }
+    if (!geoMap.getSource('draw-draft')) {
+      geoMap.addSource('draw-draft', { type: 'geojson', data: draftFC() });
+      geoMap.addLayer({ id: 'draw-draft-line', type: 'line', source: 'draw-draft', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#ff9800', 'line-width': 2, 'line-dasharray': [2, 1] } });
+      geoMap.addLayer({ id: 'draw-draft-pt', type: 'circle', source: 'draw-draft', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#ff9800', 'circle-stroke-width': 1, 'circle-stroke-color': '#fff' } });
+    } else {
+      geoMap.getSource('draw-draft').setData(draftFC());
+    }
+  } catch (e) { console.warn('ensureDrawLayers', e); }
+}
+function refreshDraw() { ensureDrawLayers(); }
+
+function finishLine() {
+  if (drawDraft.length < 2) { setStatus('Line needs at least 2 points.'); return; }
+  drawLines.push(drawDraft.slice());
+  drawDraft = [];
+  refreshDraw();
+  setStatus('Line saved (' + drawLines.length + ' total).');
+}
+function onDrawClick(e) {
+  if (!drawLineMode || currentTab !== 'geoinfo') return;
+  const pt = [e.lngLat.lng, e.lngLat.lat];
+  if (drawDraft.length === 0) {
+    drawDraft = [pt];
+    refreshDraw();
+    setStatus('Start point set. Click once more for end point.');
+    return;
+  }
+  drawDraft = [drawDraft[0], pt];
+  finishLine();
+}
+function bindDrawClicks() {
+  if (!geoMap || drawClickBound) return;
+  geoMap.on('click', onDrawClick);
+  drawClickBound = true;
+}
+function setLineMode(on) {
+  drawLineMode = !!on;
+  if (!on) drawDraft = [];
+  const btn = $('drawLineBtn');
+  if (btn) btn.classList.toggle('active', drawLineMode);
+  const box = $('geoinfoContainer');
+  if (box) box.classList.toggle('drawing', drawLineMode);
+  refreshDraw();
+  if (drawLineMode) {
+    switchTab('geoinfo');
+    setStatus('Line mode ON - 1st click start, 2nd click end.');
+  } else {
+    setStatus('Line mode OFF.');
+  }
+}
+function deleteLastLine() {
+  if (drawDraft.length) { drawDraft = []; refreshDraw(); setStatus('Draft line discarded.'); return; }
+  if (drawLines.length) { drawLines.pop(); refreshDraw(); setStatus('Deleted last line (' + drawLines.length + ' remaining).'); return; }
+  setStatus('No line to delete.');
+}
+function clearAllLines() {
+  const n = drawLines.length;
+  drawLines = []; drawDraft = [];
+  refreshDraw();
+  setStatus(n ? 'Cleared ' + n + ' line(s).' : 'No lines to clear.');
+}
+
+/* Lines as CustomGraphics graphics (HK1980 grid paths) */
+function linesToGraphics() {
+  return drawLines.map((coords, idx) => {
+    const path = coords.map(c => { const p = wgs84ToHk1980(c[1], c[0]); return [parseFloat(fmtNum(p.E)), parseFloat(fmtNum(p.N))]; });
+    let length = 0;
+    for (let i = 1; i < path.length; i++) length += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    length = Math.round(length * 100) / 100;
+    return {
+      aggregateGeometries: null,
+      geometry: {
+        spatialReference: { latestWkid: 2326, wkid: 102140 },
+        paths: [path]
+      },
+      symbol: {
+        type: 'esriSLS',
+        color: drawColorArray(idx),
+        width: 5,
+        style: 'esriSLSSolid'
+      },
+      attributes: { length: length },
+      popupTemplate: null
+    };
+  });
+}
+/* Line coordinates ([lon, lat] lists) from CustomGraphics JSON text */
+function parseLinesJson(text) {
+  const data = JSON.parse(text);
+  const items = Array.isArray(data) ? data : (Array.isArray(data.graphics) ? data.graphics : (Array.isArray(data.features) ? data.features : [data]));
+  const lines = [];
+  items.forEach(item => {
+    const geom = item && item.geometry;
+    if (!geom || !Array.isArray(geom.paths)) return;
+    geom.paths.forEach(path => {
+      const coords = (path || []).filter(v => Array.isArray(v) && v.length >= 2 && isFinite(v[0]) && isFinite(v[1]))
+        .map(v => { const p = hk1980ToWgs84(parseFloat(v[0]), parseFloat(v[1])); return [p.lon, p.lat]; });
+      if (coords.length >= 2) lines.push(coords);
+    });
+  });
+  return lines;
+}
+function downloadText(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain;charset=utf-8' }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+const eifFileName = eif => (eif || 'drawings').replace(/\//g, '_').trim() + '.json';
+
+/* Export: saved as <EIF>.json in the photolocation folder, or downloaded when no folder can be used */
+async function exportLinesJson() {
+  if (!drawLines.length) { setStatus('No lines to export.'); return; }
+  const text = JSON.stringify(linesToGraphics(), null, 2);
+  const name = eifFileName($('eifNo').value);
+  const n = drawLines.length;
+  const res = await saveJsonToPhotoFolder(name, text);
+  if (res.ok) { setStatus('Saved ' + n + ' line(s) to ' + photoDirHandle.name + '/' + name + (res.existed ? ' (replaced the previous file).' : '.')); return; }
+  if (res.cancelled) { setStatus('Export cancelled: no folder chosen.'); return; }
+  downloadText(name, text, 'application/json;charset=utf-8');
+  setStatus('Exported ' + n + ' line(s) as a downloaded ' + name + (res.reason ? ' (not saved to the folder: ' + res.reason + ')' : '') + '.');
+}
+
+/* Import lines from a CustomGraphics JSON file and show them on the basemap */
+async function importLinesJson(file) {
+  if (!file) return;
+  try {
+    const lines = parseLinesJson(await file.text());
+    if (!lines.length) { setStatus('No line paths found in ' + file.name + '.'); return; }
+    drawLines.push(...lines);
+    drawDraft = [];
+    switchTab('geoinfo');
+    refreshDraw();
+    if (geoMap) {
+      const b = new maplibregl.LngLatBounds();
+      drawLines.forEach(coords => coords.forEach(c => b.extend(c)));
+      geoMap.fitBounds(b, { padding: 60, maxZoom: 18, duration: 600 });
+    }
+    setStatus('Imported ' + lines.length + ' line(s) from ' + file.name + ' (' + drawLines.length + ' total).');
+  } catch (err) {
+    console.error(err);
+    setStatus('JSON import failed: ' + (err.message || err));
+  }
+}
+
+/* ===== Drawing JSON in the photolocation folder ===== */
+/* Each EIF keeps its own lines. A first visit loads the newest matching JSON of the folder. */
+function switchDrawingsTo(prevEif, eif) {
+  if (!prevEif) { if (!drawLines.length) autoLoadDrawings(eif); return; }   /* lines drawn before any EIF was open stay */
+  drawingsByEif.set(prevEif, drawLines);
+  drawDraft = [];
+  if (drawingsByEif.has(eif)) { drawLines = drawingsByEif.get(eif); }
+  else { drawLines = []; autoLoadDrawings(eif); }
+  refreshDraw();
+}
+async function autoLoadDrawings(eif) {
+  const matches = folderMatchesForEif(folderFiles.json, eif);
+  if (!matches.length || drawLines.length || drawingsByEif.has(eif)) return;
+  try {
+    const files = await Promise.all(matches.map(m => m.getFile()));
+    const newest = files.reduce((a, b) => (b.lastModified > a.lastModified ? b : a));
+    const lines = parseLinesJson(await newest.text());
+    if (!lines.length || $('eifNo').value.trim() !== eif || drawLines.length) return;   /* moved on, or the user already drew */
+    drawLines = lines;
+    refreshDraw();
+    setStatus('Drawing loaded: ' + lines.length + ' line(s) from ' + newest.name + (matches.length > 1 ? ' (newest of ' + matches.length + ' matching files)' : '') + '.');
+  } catch (err) {
+    console.warn('Drawing JSON not read', err);
+    setStatus('Drawing JSON for ' + eif + ' could not be read: ' + (err.message || err));
+  }
+}
+function updateJsonFolderStatus() {
+  const box = $('jsonFolderStatus');
+  if (photoDirHandle) box.textContent = 'JSON folder: "' + photoDirHandle.name + '" (read and save), ' + folderFiles.json.length + ' JSON file(s).';
+  else if (!window.showDirectoryPicker) box.textContent = 'This browser can only download JSON files (use Chrome or Edge to save into the folder).';
+  else box.textContent = 'JSON folder: not chosen' + (folderFiles.json.length ? ' (' + folderFiles.json.length + ' JSON file(s) read from the working folder)' : '') + '. Export JSON asks for the photolocation folder once.';
+}
+async function listJsonInHandle(dirHandle) {
+  const items = [];
+  for await (const [name, handle] of dirHandle.entries()) {
+    if (handle.kind === 'file' && extOf(name) === 'json') items.push({ name, dir: dirHandle.name, key: dirHandle.name + '/' + name, getFile: () => handle.getFile() });
+  }
+  return items.sort((a, b) => a.key.localeCompare(b.key));
+}
+/* Asks for the photolocation folder (read and write). Returns { ok } or { ok: false, cancelled | reason } */
+async function choosePhotoFolder() {
+  if (!window.showDirectoryPicker) return { ok: false, reason: 'this browser cannot save into a folder, use Chrome or Edge' };
+  try {
+    photoDirHandle = await window.showDirectoryPicker({ id: 'sight-photolocation', mode: 'readwrite', startIn: 'downloads' });
+    folderFiles.json = await listJsonInHandle(photoDirHandle);
+    updateJsonFolderStatus();
+    autoLoadDrawings($('eifNo').value.trim());
+    return { ok: true };
+  } catch (err) {
+    photoDirHandle = null;
+    updateJsonFolderStatus();
+    if (err && err.name === 'AbortError') return { ok: false, cancelled: true };
+    return { ok: false, reason: err && err.message ? err.message : String(err) };
+  }
+}
+async function saveJsonToPhotoFolder(name, text) {
+  if (!photoDirHandle) {
+    const chosen = await choosePhotoFolder();
+    if (!chosen.ok) return chosen;
+  }
+  try {
+    if (photoDirHandle.queryPermission && await photoDirHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
+      await photoDirHandle.requestPermission({ mode: 'readwrite' });
+    }
+    const existed = await photoDirHandle.getFileHandle(name).then(() => true, () => false);
+    const fileHandle = await photoDirHandle.getFileHandle(name, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    const item = { name, dir: photoDirHandle.name, key: photoDirHandle.name + '/' + name, getFile: () => fileHandle.getFile() };
+    folderFiles.json = folderFiles.json.filter(f => f.key !== item.key).concat(item);
+    updateJsonFolderStatus();
+    return { ok: true, existed };
+  } catch (err) {
+    photoDirHandle = null;   /* permission lost or folder gone: ask again next time */
+    updateJsonFolderStatus();
+    return { ok: false, reason: err && err.message ? err.message : String(err) };
+  }
+}
+
+/* ===== GeoMap init / update ===== */
+async function ensureGeoMap() {
+  if (geoMap) return;
+  try {
+    const style = await buildBasemapStyle(currentBasemap);
+    const maxZ = (BASEMAPS[currentBasemap] || {}).maxzoom || VT_MAXZOOM;
+    geoMap = new maplibregl.Map({
+      container: 'geoinfoContainer', style: style,
+      center: [currentLon, currentLat], zoom: Math.min(16, maxZ),
+      maxZoom: maxZ, minZoom: 5, attributionControl: { compact: true },
+      preserveDrawingBuffer: true
+    });
+    geoMap.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    geoMap.on('load', () => {
+      if (geoMarker) geoMarker.remove();
+      geoMarker = new maplibregl.Marker({ color: '#e53935' }).setLngLat([currentLon, currentLat]).addTo(geoMap);
+      geoMap.resize();
+      bindDrawClicks();
+      refreshDraw();
+    });
+    geoMap.on('error', e => console.error('Basemap error', e && e.error));
+  } catch (err) {
+    console.error(err);
+    setStatus('Failed to load basemap: ' + (err.message || err));
+  }
+}
+async function applyBasemap(key) {
+  currentBasemap = key;
+  if (!updateCurrent()) return;
+  const bm = BASEMAPS[key];
+  if (!bm) return;
+  const maxZ = bm.maxzoom || VT_MAXZOOM;
+  if (!geoMap) { await ensureGeoMap(); return; }
+  try {
+    const style = await buildBasemapStyle(key);
+    geoMap.setMaxZoom(maxZ);
+    geoMap.setStyle(style);
+    geoMap.once('style.load', () => {
+      if (geoMarker) geoMarker.remove();
+      geoMarker = new maplibregl.Marker({ color: '#e53935' }).setLngLat([currentLon, currentLat]).addTo(geoMap);
+      geoMap.jumpTo({ center: [currentLon, currentLat], zoom: Math.min(geoMap.getZoom() || 16, maxZ) });
+      drawClickBound = false;
+      bindDrawClicks();
+      setTimeout(refreshDraw, 50);
+    });
+    $('previewHint').textContent = 'Basemap: ' + (bm.label || key) + ' - red marker = current EIF.';
+  } catch (err) {
+    console.error(err);
+    setStatus('Basemap switch failed: ' + (err.message || err));
+  }
+}
+function updateGeoMap() {
+  if (!updateCurrent()) return;
+  ensureGeoMap().then(() => {
+    if (!geoMap) return;
+    const maxZ = (BASEMAPS[currentBasemap] || {}).maxzoom || VT_MAXZOOM;
+    geoMap.jumpTo({ center: [currentLon, currentLat], zoom: Math.min(geoMap.getZoom() || 16, maxZ) });
+    if (geoMarker) {
+      geoMarker.setLngLat([currentLon, currentLat]);
+    } else {
+      const place = () => { geoMarker = new maplibregl.Marker({ color: '#e53935' }).setLngLat([currentLon, currentLat]).addTo(geoMap); };
+      if (geoMap.loaded()) place(); else geoMap.once('load', place);
+    }
+    setTimeout(() => { if (geoMap) geoMap.resize(); }, 80);
+  });
+}
+
+/* ===== 3D Map (Cesium) ===== */
+/* Clamp helpers for the 3D controls: height 10-700 m, heading 0-360, pitch -70..-30 */
+function clampHeight(h) { h = parseFloat(h); if (!isFinite(h)) h = 300; return Math.min(700, Math.max(10, h)); }
+function clampHeading(h) { h = parseFloat(h); if (!isFinite(h)) h = 0; return ((h % 360) + 360) % 360; }
+function clampPitch(p) { p = parseFloat(p); if (!isFinite(p)) p = -45; return Math.min(-30, Math.max(-70, p)); }
+function show3dControls(height, heading, pitch) {
+  $('height3d').value = Math.round(height);
+  $('heading3d').value = Math.round(heading * 10) / 10;
+  $('pitch3d').value = Math.round(pitch * 10) / 10;
+}
+
+function load3dMap() {
+  if (!apiKey) { setStatus('No API key: open the working folder containing the API key .txt file first.'); return; }
+  if (!updateCurrent()) { setStatus('Invalid coordinates.'); return; }
+  const height = clampHeight($('height3d').value);
+  const heading = clampHeading($('heading3d').value);
+  const pitch = clampPitch($('pitch3d').value);
+  baseHeading3d = heading;
+  show3dControls(height, heading, pitch);
+
+  if (viewer) viewer.destroy();
+  viewer = new Cesium.Viewer('cesiumContainer', {
+    animation: false, timeline: false, baseLayerPicker: false, geocoder: false,
+    homeButton: false, sceneModePicker: false, navigationHelpButton: false,
+    fullscreenButton: false,
+    contextOptions: { webgl: { preserveDrawingBuffer: true } }
+  });
+  viewer.cesiumWidget.creditContainer.style.display = 'none';
+
+  const url = 'https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json?key=' + encodeURIComponent(apiKey);
+  Cesium.Cesium3DTileset.fromUrl(url).then(ts => {
+    viewer.scene.primitives.add(ts);
+    /* Fly to the EIF coordinate with the given heading/pitch/height */
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(currentLon, currentLat, height),
+      orientation: {
+        heading: Cesium.Math.toRadians(heading),
+        pitch: Cesium.Math.toRadians(pitch),
+        roll: 0
+      },
+      duration: 2
+    });
+    /* Update Cartesian controls live as user navigates */
+    viewer.scene.camera.percentageChanged = 0.01;
+    viewer.scene.camera.changed.addEventListener(updateCartesianFromCamera);
+    setStatus('3D Map loaded for ' + $('eifNo').value + '.');
+    $('previewHint').textContent = '3D Map: adjust view, use preset buttons. Height/Heading/Pitch update live.';
+  }).catch(e => {
+    console.error(e);
+    setStatus('3D tiles failed. Check API key / network.');
+  });
+  switchTab('3d');
+}
+
+/* Update the 3D control fields from the camera. positionCartographic is the true
+   world position (height above ellipsoid), so it stays valid after camera.lookAt()
+   sets a local reference frame - the old huge negative heights came from reading
+   the local-frame position. Values are clamped to the allowed ranges. */
+function updateCartesianFromCamera() {
+  if (!viewer) return;
+  const cam = viewer.scene.camera;
+  const carto = cam.positionCartographic;
+  if (!carto) return;
+  show3dControls(clampHeight(carto.height), clampHeading(Cesium.Math.toDegrees(cam.heading)), clampPitch(Cesium.Math.toDegrees(cam.pitch)));
+}
+
+/* Apply a preset view: keep height and pitch (clamped), change heading, always face the EIF coordinate.
+   lookAt() takes a range (camera-target distance); range = height / sin(|pitch|) keeps the
+   camera altitude equal to the Height field so repeated presets do not drift. */
+function presetView(deltaHeading) {
+  if (!viewer || !updateCurrent()) { setStatus('Load 3D map first.'); return; }
+  const height = clampHeight($('height3d').value);
+  const pitch = clampPitch($('pitch3d').value);
+  const newHeading = clampHeading(baseHeading3d + deltaHeading);
+  const range = height / Math.sin(Math.abs(Cesium.Math.toRadians(pitch)));
+  viewer.camera.lookAt(
+    Cesium.Cartesian3.fromDegrees(currentLon, currentLat),
+    new Cesium.HeadingPitchRange(Cesium.Math.toRadians(newHeading), Cesium.Math.toRadians(pitch), range)
+  );
+  show3dControls(height, newHeading, pitch);
+  setStatus('View: heading ' + Math.round(newHeading) + ' deg, pitch ' + Math.round(pitch) + ' deg, height ' + Math.round(height) + 'm.');
+}
+
+/* ===== Camera presets for report photos (prototype) =====
+   Starting values only - tune on real EIFs. headingOffset is added to baseHeading3d (the Front heading);
+   null keeps the current camera heading. targetUp = metres above ground at the EIF point.
+   lookAt() is used directly, so pitch is NOT limited to the -70..-30 range of the manual controls. */
+const CAM_PRESETS = {
+  ground:   { label: 'Ground floor', headingOffset: 0,    pitch: -12, range: 40,  targetUp: 3 },
+  overview: { label: 'Overview',     headingOffset: 35,   pitch: -28, range: 120, targetUp: 15 },
+  catch:    { label: 'Catchment',    headingOffset: null, pitch: -25, range: 220, targetUp: 20 }
+};
+function cameraPreset(key) {
+  const p = CAM_PRESETS[key];
+  if (!p) return;
+  if (!viewer || !updateCurrent()) { setStatus('Load 3D map first.'); return; }
+  let ground = 0;
+  try {
+    if (viewer.scene.sampleHeightSupported) {
+      const h = viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(currentLon, currentLat));
+      if (isFinite(h)) ground = h;
+    }
+  } catch (e) { /* tiles not ready: use ellipsoid height 0 */ }
+  const heading = p.headingOffset === null
+    ? clampHeading(Cesium.Math.toDegrees(viewer.camera.heading))
+    : clampHeading(baseHeading3d + p.headingOffset);
+  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+  viewer.camera.lookAt(
+    Cesium.Cartesian3.fromDegrees(currentLon, currentLat, ground + p.targetUp),
+    new Cesium.HeadingPitchRange(Cesium.Math.toRadians(heading), Cesium.Math.toRadians(p.pitch), p.range)
+  );
+  show3dControls(Math.max(0, ground + p.targetUp + p.range * Math.sin(Math.abs(Cesium.Math.toRadians(p.pitch)))), heading, p.pitch);
+  setStatus(p.label + ' view: heading ' + Math.round(heading) + ', pitch ' + p.pitch + ', range ' + p.range + ' m. Wait for the tiles to sharpen, then press Screenshot.');
+}
+
+/* ===== Tab switching ===== */
+function updateIframes() {
+  updateGoogle();
+  updatePdf();
+  if (currentTab === 'geoinfo') updateGeoMap();
+}
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tabBtn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  $('cesiumContainer').classList.toggle('active', tab === '3d');
+  $('googleFrame').classList.toggle('active', tab === 'google');
+  $('pdfFrame').classList.toggle('active', tab === 'pdf');
+  $('geoinfoContainer').classList.toggle('active', tab === 'geoinfo');
+  $('masterBatchPane').classList.toggle('active', tab === 'data');
+  $('photoPane').classList.toggle('active', tab === 'photo');
+  $('basemapSelect').classList.toggle('hidden', tab !== 'geoinfo');
+  if (tab !== 'pdf') $('pdfFileSelect').classList.add('hidden');
+  if (tab === 'google') {
+    updateGoogle();
+    $('previewHint').textContent = 'Google Map (roadmap) preview. Screenshot N/A (cross-origin).';
+  } else if (tab === 'pdf') {
+    updatePdf();
+  } else if (tab === 'photo') {
+    try { psRender(); } catch (e) { console.warn('Photo Sheet', e); }
+    $('previewHint').textContent = 'Photo Sheet (experimental): 3D screenshots fill the next empty slot; Upload / Paste per slot; Download PDF = Sheet 2 & 3 of 3.';
+  } else if (tab === 'geoinfo') {
+    updateGeoMap();
+    setTimeout(() => { if (geoMap) geoMap.resize(); }, 50);
+    const bm = BASEMAPS[currentBasemap];
+    $('previewHint').textContent = 'Basemap: ' + ((bm && bm.label) || currentBasemap) + ' - red marker = current EIF.';
+  } else if (tab === 'data') {
+    renderMasterBatch();
+    $('previewHint').textContent = 'EIF Master Batch data - green columns are editable.';
+  } else if (tab === '3d') {
+    if (viewer) {
+      $('previewHint').textContent = '3D Map: adjust view, use preset buttons. Height/Heading/Pitch update live. Screenshot = clipboard + Photo Sheet.';
+    } else {
+      $('previewHint').textContent = '3D Map: open the working folder (API key .txt), then click "Load / Reload 3D Map".';
+    }
+  }
+}
+
+/* ===== External links ===== */
+function linkCheck() { if (!updateCurrent()) { setStatus('Select an EIF first.'); return false; } return true; }
+function openOfficial3d() { if (!linkCheck()) return; window.open('https://3d.map.gov.hk/?lookat=' + currentLat.toFixed(6) + ',' + currentLon.toFixed(6) + '&type=S', '_blank'); }
+function openGoogleMaps() { if (!linkCheck()) return; window.open('https://www.google.com/maps?q=' + currentLat.toFixed(6) + ',' + currentLon.toFixed(6), '_blank'); }
+function openStreetView() { if (!linkCheck()) return; window.open('https://www.google.com/maps?q=&layer=c&cbll=' + currentLat.toFixed(6) + ',' + currentLon.toFixed(6), '_blank'); }
+function openGeoinfo() { if (!linkCheck()) return; window.open('https://www.map.gov.hk/gm/map/s/identify/' + currentLat.toFixed(6) + '/' + currentLon.toFixed(6) + '?lg=en', '_blank'); }
+
+/* ===== Table data parsing ===== */
+function normHeader(s) {
+  return String(s || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
+function buildColMap(headers) {
+  const normed = headers.map(normHeader);
+  const colMap = new Array(COLUMNS.length).fill(-1);
+  const used = new Array(headers.length).fill(false);
+  COLUMNS.forEach((col, ci) => {
+    const aliases = (HEADER_ALIASES[ci] || [col.name]).map(normHeader);
+    for (const a of aliases) {
+      for (let hi = 0; hi < normed.length; hi++) {
+        if (!used[hi] && normed[hi] === a) { colMap[ci] = hi; used[hi] = true; return; }
+      }
+    }
+  });
+  COLUMNS.forEach((col, ci) => {
+    if (colMap[ci] >= 0) return;
+    const aliases = (HEADER_ALIASES[ci] || [col.name]).map(normHeader);
+    for (const a of aliases) {
+      if (!a) continue;
+      for (let hi = 0; hi < normed.length; hi++) {
+        if (used[hi] || !normed[hi]) continue;
+        if (normed[hi].includes(a) || a.includes(normed[hi])) { colMap[ci] = hi; used[hi] = true; return; }
+      }
+    }
+  });
+  return colMap;
+}
+/* ===== Excel reading ===== */
+/* Building workbooks use "2_EIF_Master_Batch"; non-building ones use "2_EIF_other_Master_Batch[n]". */
+const MASTER_SHEET_PATTERN = /master_batch/i;
+const EXCEL_READ_OPTS = { type: 'array', raw: false, cellStyles: true, dateNF: 'yyyy-mm-dd' };   /* ISO dates avoid d/m vs m/d confusion */
+function isSheetHidden(wb, name) {
+  const info = wb.Workbook && wb.Workbook.Sheets && wb.Workbook.Sheets[wb.SheetNames.indexOf(name)];
+  return !!(info && info.Hidden);
+}
+function pickMasterSheetName(wb) {
+  const named = wb.SheetNames.filter(n => MASTER_SHEET_PATTERN.test(n));
+  return named.find(n => !isSheetHidden(wb, n)) || named[0] || null;
+}
+function isHeaderRow(row) {
+  const text = (row || []).join(' ').toLowerCase();
+  return /eif_no|eif no|eifno/.test(text) && /easting/.test(text) && /northing/.test(text);
+}
+function findHeaderRow(rows) {
+  const limit = Math.min(15, rows.length);
+  for (let i = 0; i < limit; i++) if (isHeaderRow(rows[i])) return i;
+  return -1;
+}
+function findSheetWithEifHeader(wb) {
+  return wb.SheetNames.find(n => wb.Sheets[n] && !isSheetHidden(wb, n) && findHeaderRow(extractSheetRows(wb.Sheets[n])) >= 0) || null;
+}
+function usedRange(ws) {
+  const full = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+  const end = { r: full.s.r, c: full.s.c };
+  for (const key in ws) {
+    if (key[0] === '!') continue;
+    const cell = XLSX.utils.decode_cell(key);
+    if (cell.r > end.r) end.r = cell.r;
+    if (cell.c > end.c) end.c = cell.c;
+  }
+  return { s: full.s, e: { r: Math.min(full.e.r, end.r), c: Math.min(full.e.c, end.c) } };
+}
+/* Sheet rows without hidden columns and blank rows */
+function extractSheetRows(ws) {
+  const range = usedRange(ws);
+  const colInfo = ws['!cols'] || [];
+  const visibleCols = [];
+  for (let c = range.s.c; c <= range.e.c; c++) if (!(colInfo[c] && colInfo[c].hidden)) visibleCols.push(c - range.s.c);
+  const lines = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: true, range });
+  return lines
+    .map(line => visibleCols.map(c => (line[c] !== undefined ? line[c] : '')))
+    .filter(row => row.some(v => v !== null && String(v).trim() !== ''));
+}
+function excelKind(sheetName) {
+  if (/other/i.test(sheetName)) return 'Non-building master';
+  return MASTER_SHEET_PATTERN.test(sheetName) ? 'Building master' : 'EIF sheet';
+}
+
+/* Excel status box: which files are in use and whether they were read.
+   state = idle | busy | ok | warn | bad ; entries = [{ state, badge, name, lines, warnings }] */
+function showExcelStatus(state, entries) {
+  const box = $('excelStatus');
+  const addLine = (parent, text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; parent.appendChild(d); };
+  box.className = state;
+  box.replaceChildren();
+  entries.forEach(en => {
+    const block = document.createElement('div');
+    block.className = 'xs-entry';
+    const head = document.createElement('div');
+    const tag = document.createElement('span');
+    tag.className = 'xs-badge ' + (en.state || '');
+    tag.textContent = en.badge;
+    head.appendChild(tag);
+    head.appendChild(document.createTextNode(en.name || ''));
+    block.appendChild(head);
+    (en.lines || []).forEach(t => addLine(block, t));
+    (en.warnings || []).forEach(t => addLine(block, 'Note: ' + t, 'xs-warn'));
+    box.appendChild(block);
+  });
+}
+const hasEifAndCoords = row => !!(row[1] && parseFloat(row[9]) && parseFloat(row[10]));
+const nextPaint = () => new Promise(resolve => setTimeout(resolve, 30));
+
+/* Reads one workbook into table rows without touching the app state */
+async function readMasterWorkbook(file) {
+  const fail = error => ({ ok: false, fileName: file.name, error });
+  try {
+    const buf = await file.arrayBuffer();
+    const names = XLSX.read(buf, { type: 'array', bookSheets: true });   /* sheet names only, keeps large files fast */
+    let sheetName = pickMasterSheetName(names);
+    const wb = XLSX.read(buf, sheetName ? { ...EXCEL_READ_OPTS, sheets: sheetName } : EXCEL_READ_OPTS);
+    if (!sheetName) sheetName = findSheetWithEifHeader(wb);
+    if (!sheetName) return fail('No master sheet found. Expected a visible sheet named "...Master_Batch" (building: 2_EIF_Master_Batch, non-building: 2_EIF_other_Master_Batch) or a visible sheet with EIF_NO, Easting and Northing headers.');
+    const rows = extractSheetRows(wb.Sheets[sheetName]);
+    const headerRowIdx = findHeaderRow(rows);
+    if (headerRowIdx < 0) return fail('Sheet "' + sheetName + '" has no header row with EIF_NO, Easting and Northing in its first 15 rows.');
+    const { table, colMap } = tableFromRows(rows, headerRowIdx);
+    const usable = table.filter(hasEifAndCoords).length;
+    if (!usable) return fail('Sheet "' + sheetName + '" was read (' + table.length + ' rows) but no row has an EIF_NO together with Easting and Northing.');
+    return { ok: true, fileName: file.name, sheetName, kind: excelKind(sheetName), table, colMap, usable };
+  } catch (err) {
+    console.error(err);
+    return fail('Excel read failed: ' + (err && err.message ? err.message : err));
+  }
+}
+/* Table rows below the header row, in the COLUMNS layout */
+function tableFromRows(rows, headerRowIdx) {
+  const colMap = buildColMap(rows[headerRowIdx]);
+  const table = [];
+  for (let i = headerRowIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const row = new Array(COLUMNS.length).fill('');
+    for (let ci = 0; ci < COLUMNS.length; ci++) {
+      const src = colMap[ci];
+      if (src >= 0 && src < r.length) row[ci] = r[src] != null ? String(r[src]).trim() : '';
+    }
+    table.push(row);
+  }
+  return { table, colMap };
+}
+/* Loads one or more master Excel files (building and non-building are combined) */
+async function loadExcelFiles(files) {
+  showExcelStatus('busy', files.map(f => ({ state: 'busy', badge: 'READING', name: f.name, lines: ['Reading the workbook, large files can take a moment...'] })));
+  await nextPaint();
+  const results = [];
+  for (const f of files) results.push(await readMasterWorkbook(f));
+  const good = results.filter(r => r.ok);
+  const entries = results.map(r => r.ok
+    ? { state: 'ok', badge: 'READ OK', name: r.fileName,
+        lines: [r.kind + ' (sheet ' + r.sheetName + ')',
+                'Rows read: ' + r.table.length + ' | EIF with coordinates: ' + r.usable + (r.table.length > r.usable ? ' | skipped: ' + (r.table.length - r.usable) + ' (no EIF_NO or Easting / Northing)' : '')],
+        warnings: r.colMap[PIC_COL] < 0 ? ['no Person-In-charge column found, the PIC filter is empty.'] : [] }
+    : { state: 'bad', badge: 'CANNOT READ', name: r.fileName, lines: [r.error] });
+  if (!good.length) {
+    if (excelInUse.length) entries.push({ lines: ['Still using: ' + excelInUse.map(x => x.fileName).join(' + ')] });
+    showExcelStatus('bad', entries);
+    setStatus('Excel not read: ' + results[0].error);
+    return;
+  }
+  picFilterValue = '';
+  tableData = good.flatMap(r => r.table);
+  excelInUse = good.map(r => ({ fileName: r.fileName, sheetName: r.sheetName, kind: r.kind }));
+  buildEifList();
+  if (good.length > 1) entries.push({ lines: ['Total: ' + eifList.length + ' EIF from ' + good.length + ' files.'] });
+  showExcelStatus(good.length === results.length ? 'ok' : 'warn', entries);
+  setStatus('Excel read: ' + eifList.length + ' EIF from ' + good.map(r => r.fileName).join(' + ') + '.');
+}
+function buildEifList() {
+  eifList = tableData.map((row, idx) => ({
+    rowIndex: idx, eif: row[1] || '',
+    E: parseFloat(row[9]) || 0, N: parseFloat(row[10]) || 0,
+    pic: row[PIC_COL] || ''
+  })).filter(x => x.eif && x.E && x.N);
+  if (picFilterValue) eifList = eifList.filter(x => x.pic === picFilterValue);
+  populatePicFilter();
+  populateEifDropdown();
+  if (eifList.length) {
+    const curEif = $('eifNo').value.trim();
+    const foundIdx = eifList.findIndex(x => x.eif === curEif);
+    eifIndex = foundIdx >= 0 ? foundIdx : 0;
+    updateEif();
+    setStatus('Loaded ' + eifList.length + ' EIF' + (picFilterValue ? ' for PIC: ' + picFilterValue : '') + ' from table data.');
+  } else {
+    eifIndex = -1;
+    setStatus(picFilterValue ? 'No EIF entries for PIC: ' + picFilterValue : 'No valid EIF entries found.');
+  }
+}
+function populatePicFilter() {
+  const sel = $('picFilter');
+  const selPanel = $('picFilterPanel');
+  if (!sel && !selPanel) return;
+  const currentVal = picFilterValue;
+  const pics = [];
+  tableData.forEach(row => { const p = (row[PIC_COL] || '').trim(); if (p && !pics.includes(p)) pics.push(p); });
+  pics.sort();
+  const optionsHtml = '<option value="">All</option>' + pics.map(p => '<option value="' + p + '">' + p + '</option>').join('');
+  if (sel) { sel.innerHTML = optionsHtml; sel.value = currentVal; }
+  if (selPanel) { selPanel.innerHTML = optionsHtml; selPanel.value = currentVal; }
+}
+function populateEifDropdown() {
+  const sel = $('eifDropdown');
+  if (!sel) return;
+  const curEif = $('eifNo').value.trim();
+  sel.innerHTML = '';
+  eifList.forEach(x => {
+    const o = document.createElement('option');
+    o.value = x.eif; o.textContent = x.eif;
+    if (x.eif === curEif) o.selected = true;
+    sel.appendChild(o);
+  });
+  if (!eifList.length) {
+    const o = document.createElement('option');
+    o.value = ''; o.textContent = '(no data)';
+    sel.appendChild(o);
+  }
+}
+
+/* ===== EIF navigation ===== */
+function updateEif() {
+  if (eifIndex < 0 || !eifList[eifIndex]) return;
+  const x = eifList[eifIndex];
+  const prevEif = $('eifNo').value.trim();
+  $('eifNo').value = x.eif;
+  $('easting').value = x.E;
+  $('northing').value = x.N;
+  $('currentEifName').textContent = 'Current EIF: ' + x.eif;
+  const dd = $('eifDropdown');
+  if (dd) dd.value = x.eif;
+  if (prevEif !== x.eif) switchDrawingsTo(prevEif, x.eif);
+  updateCurrent();
+  updateIframes();
+  renderMasterBatch();
+}
+function selectEif(d) {
+  if (!eifList.length) { setStatus('Load table data first.'); return; }
+  eifIndex = (eifIndex + d + eifList.length) % eifList.length;
+  updateEif();
+}
+function jumpToEif(eifNo) {
+  const idx = eifList.findIndex(x => x.eif === eifNo);
+  if (idx >= 0) { eifIndex = idx; updateEif(); }
+  else setStatus('EIF not found: ' + eifNo);
+}
+function onPicFilterPanelChange() {
+  picFilterValue = $('picFilterPanel').value;
+  if ($('picFilter')) $('picFilter').value = picFilterValue;
+  buildEifList();
+}
+function onPicFilterHeaderChange() {
+  picFilterValue = $('picFilter').value;
+  if ($('picFilterPanel')) $('picFilterPanel').value = picFilterValue;
+  buildEifList();
+}
+
+/* ===== Master Batch table rendering ===== */
+function buildMasterBatchHeader() {
+  ROW_GROUPS.forEach((group, gi) => {
+    const head = $('mbHead' + (gi + 1));
+    if (!head) return;
+    head.innerHTML = '';
+    group.forEach(ci => {
+      const col = COLUMNS[ci];
+      const th = document.createElement('th');
+      th.textContent = col.short;
+      th.title = col.tip || col.name;
+      if (col.editable) th.classList.add('editable-h');
+      head.appendChild(th);
+    });
+  });
+}
+function renderMasterBatch() {
+  const info = $('masterBatchInfo');
+  if (eifIndex < 0 || !eifList[eifIndex]) {
+    info.textContent = '';
+    [1, 2, 3].forEach((bi) => {
+      const body = $('mbBody' + bi);
+      if (!body) return;
+      body.innerHTML = '';
+      if (bi === 1) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.className = 'empty-msg';
+        td.colSpan = ROW_GROUPS[0].length;
+        td.textContent = 'Load the Excel file(s) to begin. Green columns are editable after map observation.';
+        tr.appendChild(td);
+        body.appendChild(tr);
+      }
+    });
+    return;
+  }
+  const x = eifList[eifIndex];
+  const row = tableData[x.rowIndex];
+  info.textContent = 'Row ' + (x.rowIndex + 1) + ' of ' + tableData.length + (picFilterValue ? ' | PIC: ' + picFilterValue : '') + ' | EIF: ' + (row[1] || '') + (excelInUse.length ? ' | Excel: ' + excelInUse.map(x => x.fileName).join(' + ') : '');
+  ROW_GROUPS.forEach((group, gi) => {
+    const tbody = $('mbBody' + (gi + 1));
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    const tr = document.createElement('tr');
+    group.forEach(ci => {
+      const col = COLUMNS[ci];
+      const td = document.createElement('td');
+      td.className = col.editable ? 'editable' : 'readonly';
+      const val = row[ci] || '';
+      if (col.editable) {
+        if (col.type === 'select' && col.options) {
+          const sel = document.createElement('select');
+          col.options.forEach(opt => {
+            const o = document.createElement('option');
+            o.value = opt; o.textContent = opt || '(blank)';
+            if (opt === val) o.selected = true;
+            sel.appendChild(o);
+          });
+          sel.onchange = () => { tableData[x.rowIndex][ci] = sel.value; onTableCellChange(ci, sel.value); };
+          td.appendChild(sel);
+        } else {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.value = val;
+          inp.onchange = () => { tableData[x.rowIndex][ci] = inp.value; onTableCellChange(ci, inp.value); };
+          td.appendChild(inp);
+        }
+      } else {
+        td.textContent = val;
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+}
+function onTableCellChange(idx, value) {
+  if (eifIndex < 0 || !eifList[eifIndex]) return;
+  const x = eifList[eifIndex];
+  if (idx === 9) {
+    $('easting').value = value;
+    x.E = parseFloat(value) || 0;
+    updateIframes();
+  } else if (idx === 10) {
+    $('northing').value = value;
+    x.N = parseFloat(value) || 0;
+    updateIframes();
+  }
+}
+function autoCalcTotal() {
+  if (eifIndex < 0 || !eifList[eifIndex]) { setStatus('No row selected.'); return; }
+  const x = eifList[eifIndex];
+  const inUseIdxs = [24, 27, 29, 31];
+  let total = 0;
+  inUseIdxs.forEach(i => { const v = parseFloat(tableData[x.rowIndex][i]); if (!isNaN(v)) total += v; });
+  tableData[x.rowIndex][34] = String(total);
+  renderMasterBatch();
+  setStatus('Total auto-calculated: ' + total + '%');
+}
+
+/* ===== Export functions ===== */
+function exportTableCsv() {
+  if (!tableData.length) { setStatus('No table data to export.'); return; }
+  const header = COLUMNS.map(c => '"' + c.name.replace(/"/g, '""') + '"').join(',');
+  const lines = [header];
+  tableData.forEach(row => { lines.push(row.map(v => '"' + (v || '').replace(/"/g, '""') + '"').join(',')); });
+  const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'EIF_Master_Batch.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setStatus('Exported ' + tableData.length + ' rows to CSV.');
+}
+function exportTableXlsx() {
+  if (!tableData.length) { setStatus('No table data to export.'); return; }
+  if (typeof XLSX === 'undefined') { setStatus('XLSX library not loaded.'); return; }
+  const wsData = [COLUMNS.map(c => c.name)];
+  tableData.forEach(row => { wsData.push(row.map(v => v || '')); });
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'EIF_Master_Batch');
+  XLSX.writeFile(wb, 'EIF_Master_Batch.xlsx');
+  setStatus('Exported ' + tableData.length + ' rows to Excel.');
+}
+
+/* ===== Reset view ===== */
+const DEFAULT_BM_ZOOM = 16;
+function resetMapViews() {
+  if (geoMap) {
+    const maxZ = (BASEMAPS[currentBasemap] || {}).maxzoom || VT_MAXZOOM;
+    const z = Math.min(DEFAULT_BM_ZOOM, maxZ);
+    if (updateCurrent()) geoMap.easeTo({ center: [currentLon, currentLat], zoom: z, bearing: 0, pitch: 0, duration: 600 });
+    else geoMap.easeTo({ zoom: z, bearing: 0, pitch: 0, duration: 600 });
+  }
+  if (viewer && updateCurrent()) {
+    const height = clampHeight($('height3d').value);
+    const heading = clampHeading($('heading3d').value);
+    const pitch = clampPitch($('pitch3d').value);
+    viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);   /* leave any preset lookAt frame */
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(currentLon, currentLat, height),
+      orientation: { heading: Cesium.Math.toRadians(heading), pitch: Cesium.Math.toRadians(pitch), roll: 0 },
+      duration: 1.5
+    });
+  }
+  if (updateCurrent()) {
+    const lat = currentLat.toFixed(6), lon = currentLon.toFixed(6);
+    $('googleFrame').src = 'https://maps.google.com/maps?q=' + lat + ',' + lon + '&z=18&t=m&output=embed';
+  }
+  setStatus('View reset.');
+  if ($('shotMsg')) { $('shotMsg').textContent = 'Reset'; $('shotMsg').style.color = '#81c784'; setTimeout(() => { if ($('shotMsg').textContent === 'Reset') $('shotMsg').textContent = ''; }, 1500); }
+}
+
+/* ===== Screenshot ===== */
+async function copyScreenshot() {
+  const msg = $('shotMsg');
+  msg.textContent = '';
+  try {
+    let canvas = null;
+    if (currentTab === '3d') {
+      if (!viewer) { msg.textContent = 'Load 3D first'; msg.style.color = '#ff8a80'; return; }
+      /* Force a render, then wait for postRender to ensure canvas is ready */
+      viewer.render();
+      await new Promise(resolve => {
+        viewer.scene.postRender.addEventListener(resolve);
+        setTimeout(resolve, 200);
+      });
+      canvas = viewer.scene.canvas;
+    } else if (currentTab === 'geoinfo') {
+      if (!geoMap) { msg.textContent = 'Open map first'; msg.style.color = '#ff8a80'; return; }
+      geoMap.triggerRepaint();
+      canvas = geoMap.getCanvas();
+    } else if (currentTab === 'google' || currentTab === 'pdf' || currentTab === 'data') {
+      msg.textContent = currentTab === 'data' ? 'N/A (Data)' : currentTab === 'pdf' ? 'N/A (PDF)' : 'N/A (Google)';
+      msg.style.color = '#ffcc80';
+      return;
+    } else {
+      msg.textContent = 'N/A'; msg.style.color = '#ffcc80'; return;
+    }
+    const blob = await new Promise((resolve, reject) => {
+      try { canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), 'image/png'); }
+      catch (e) { reject(e); }
+    });
+    let copied = false;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      copied = true;
+      msg.textContent = 'Copied';
+      msg.style.color = '#81c784';
+    } catch (clipErr) {
+      if (currentTab === '3d') {
+        /* 3D: clipboard only (no file download) - report the reason */
+        msg.textContent = 'Clipboard failed';
+        msg.style.color = '#ff8a80';
+        setStatus('Clipboard write failed: ' + (clipErr && clipErr.message ? clipErr.message : clipErr) + '. Click on the page first and allow clipboard access.');
+      } else {
+        /* Basemap: fallback download as PNG */
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'screenshot_basemap_' + Date.now() + '.png';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        msg.textContent = 'Downloaded';
+        msg.style.color = '#81c784';
+      }
+    }
+    /* Experimental Photo Sheet: 3D screenshots also fill the next empty photo slot (isolated, never blocks the copy) */
+    if (currentTab === '3d') {
+      try {
+        const slot = await psAddBlob(blob);
+        if (slot >= 0) msg.textContent = (copied ? 'Copied' : 'Not copied') + ' + slot ' + (slot + 1);
+      } catch (e) { console.warn('Photo Sheet add failed', e); }
+    }
+    setTimeout(() => { if (/^(Copied|Downloaded|Not copied)/.test(msg.textContent)) msg.textContent = ''; }, 3000);
+  } catch (err) {
+    console.error(err);
+    msg.textContent = 'Failed';
+    msg.style.color = '#ff8a80';
+    setStatus('Screenshot failed: ' + (err && err.message ? err.message : 'permission'));
+  }
+}
+
+/* ===== Photo Sheet (experimental) =====
+   Reproduces sheet "11SW-B EIFxxxx" (Sheet 2 & 3 of 3, print area A1:AN42, page break after col T)
+   as a 2-page A4 PDF. Photos follow VBA FormatEIFPhotos: height 8 cm, aspect locked, centred on
+   the left edge of column K (relative col 10), top at row 9 / row 28. Everything here is isolated
+   in try/catch so a failure never disturbs the other tabs. */
+const PS_COLW = (4.8984375 * 7 + 5) * 0.75;            /* Excel col width 4.8984375 chars -> ~29.47 pt */
+const PS_ROWH = r => (r === 1 ? 18 : (r === 32 ? 24 : 16)); /* row heights (pt), 1-based */
+const PS_PAGE_W = 595.28, PS_PAGE_H = 841.89, PS_MARGIN_X = 17, PS_MARGIN_TOP = 53.86;
+const PS_BLOCK_W = 20 * PS_COLW;
+const PS_SCALE = Math.min(1, (PS_PAGE_W - 2 * PS_MARGIN_X) / PS_BLOCK_W);
+const PS_PHOTO_H = 8 * 28.35;                          /* 8 cm in points (unscaled) */
+const PS_SLOT_LAYOUT = [ /* slot -> page (0/1), field row, photo top row */
+  { page: 0, fieldRow: 6, photoRow: 9 }, { page: 0, fieldRow: 25, photoRow: 28 },
+  { page: 1, fieldRow: 6, photoRow: 9 }, { page: 1, fieldRow: 25, photoRow: 28 }
+];
+function psDefaultMeta(noStreet) {
+  const yr = String(new Date().getFullYear());
+  const nil = { ref: 'Nil', remark: 'Nil', source: 'Nil', date: 'Nil' };
+  const list = noStreet
+    ? [{ ref: '(1)', remark: 'Overview of Facility' }, { ref: '(2)', remark: 'Catchment' }, nil, nil]
+    : [{ ref: '(1)', remark: 'Ground Floor of Facility' }, { ref: '(2)', remark: 'Overview of Facility' }, { ref: '(3)', remark: 'Catchment' }, nil];
+  return list.map(m => Object.assign({ source: 'Open3D HK', date: yr }, m));
+}
+let psSlots = psDefaultMeta(false).map(meta => ({ img: null, meta }));
+let psUploadTarget = -1;
+
+function psPhotoSlotCount() { return $('psNoStreet').checked ? 2 : 3; }
+function psNextEmptySlot() {
+  const n = psPhotoSlotCount();
+  for (let i = 0; i < n; i++) if (!psSlots[i].img) return i;
+  for (let i = 0; i < psSlots.length; i++) if (!psSlots[i].img) return i;
+  return -1;
+}
+
+/* Normalise any image blob to a JPEG data URL (max 1600 px) and store it in a slot. Returns the slot index or -1. */
+async function psAddBlob(blob, slotIdx) {
+  if (!blob) return -1;
+  const idx = (slotIdx === undefined || slotIdx === null) ? psNextEmptySlot() : slotIdx;
+  if (idx < 0) { setStatus('Photo Sheet: all 4 slots are filled - clear one first.'); return -1; }
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Image decode failed')); im.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k));
+    c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);   /* flatten transparency */
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    psSlots[idx].img = { dataUrl: c.toDataURL('image/jpeg', 0.92), w: c.width, h: c.height };
+  } finally { URL.revokeObjectURL(url); }
+  psRender();
+  setStatus('Photo Sheet: image added to slot ' + (idx + 1) + ' (' + psSlots[idx].meta.remark + ').');
+  return idx;
+}
+
+async function psPasteClipboard(slotIdx) {
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('Clipboard read not supported - use Ctrl+V on the Photo Sheet tab');
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const type = item.types.find(t => t.startsWith('image/'));
+      if (type) { await psAddBlob(await item.getType(type), slotIdx); return; }
+    }
+    setStatus('Photo Sheet: no image in clipboard.');
+  } catch (e) { setStatus('Photo Sheet paste failed: ' + (e.message || e)); }
+}
+
+function psRender() {
+  const host = $('psSlots');
+  host.innerHTML = '';
+  psSlots.forEach((slot, i) => {
+    const lay = PS_SLOT_LAYOUT[i];
+    const card = document.createElement('div');
+    card.className = 'ps-slot';
+    const head = document.createElement('div');
+    head.className = 'ps-slot-head';
+    head.innerHTML = '<span>Slot ' + (i + 1) + '</span><span>Sheet ' + (lay.page + 2) + ' of 3 - row ' + lay.photoRow + '</span>';
+    card.appendChild(head);
+    const fields = document.createElement('div');
+    fields.className = 'ps-fields';
+    [['Ref. No.', 'ref'], ['Remark', 'remark'], ['Source', 'source'], ['Date', 'date']].forEach(([label, key]) => {
+      const lab = document.createElement('span'); lab.textContent = label;
+      const inp = document.createElement('input'); inp.value = slot.meta[key];
+      inp.oninput = () => { slot.meta[key] = inp.value; };
+      fields.appendChild(lab); fields.appendChild(inp);
+    });
+    card.appendChild(fields);
+    const imgBox = document.createElement('div');
+    imgBox.className = 'ps-img' + (slot.img ? ' filled' : '');
+    if (slot.img) { const im = document.createElement('img'); im.src = slot.img.dataUrl; imgBox.appendChild(im); }
+    else imgBox.textContent = i < psPhotoSlotCount() ? 'Empty - 3D screenshot, Upload or Paste' : 'Empty - prints "(NIL)"';
+    card.appendChild(imgBox);
+    const btns = document.createElement('div');
+    btns.className = 'ps-btns';
+    const mk = (label, title, fn, narrow) => { const b = document.createElement('button'); b.textContent = label; b.title = title; if (narrow) b.className = 'narrow'; b.onclick = fn; btns.appendChild(b); };
+    mk('Upload', 'Upload an image file into this slot', () => { psUploadTarget = i; $('psUploadInput').click(); });
+    mk('Paste', 'Paste clipboard image into this slot', () => psPasteClipboard(i));
+    mk('Clear', 'Remove the image', () => { slot.img = null; psRender(); });
+    mk('\u2191', 'Move image up', () => psSwap(i, i - 1), true);
+    mk('\u2193', 'Move image down', () => psSwap(i, i + 1), true);
+    card.appendChild(btns);
+    host.appendChild(card);
+  });
+  const filled = psSlots.filter(s => s.img).length;
+  $('photoInfo').textContent = 'Experimental - ' + filled + ' of 4 slots filled. EIF: ' + ($('eifNo').value.trim() || '(none selected)');
+}
+function psSwap(a, b) {
+  if (b < 0 || b >= psSlots.length) return;
+  const t = psSlots[a].img; psSlots[a].img = psSlots[b].img; psSlots[b].img = t;
+  psRender();
+}
+
+/* Build the 2-page PDF (Sheet 2 of 3 and Sheet 3 of 3) */
+function psBuildPdf() {
+  if (!window.jspdf || !window.jspdf.jsPDF) { setStatus('Photo Sheet: jsPDF library not loaded (needs internet).'); return; }
+  const eif = $('eifNo').value.trim();
+  const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const s = PS_SCALE;
+  const left = (PS_PAGE_W - PS_BLOCK_W * s) / 2;               /* horizontally centred */
+  const rowTop = r => { let y = 0; for (let k = 1; k < r; k++) y += PS_ROWH(k); return PS_MARGIN_TOP + y * s; };
+  const rowBottom = r => rowTop(r) + PS_ROWH(r) * s;
+  const colX = c => left + c * PS_COLW * s;
+  const baseline = r => rowBottom(r) - 4 * s;
+  const text = (str, x, y, size, bold, align) => {
+    doc.setFont('times', bold ? 'bold' : 'normal'); doc.setFontSize(size * s);
+    doc.text(String(str), x, y, align ? { align } : undefined);
+  };
+  for (let page = 0; page < 2; page++) {
+    if (page) doc.addPage();
+    doc.setLineWidth(0.75);
+    doc.rect(left, rowTop(1), PS_BLOCK_W * s, rowBottom(2) - rowTop(1));        /* title box rows 1-2 */
+    doc.rect(left, rowTop(3), PS_BLOCK_W * s, rowBottom(42) - rowTop(3));       /* body box rows 3-42 */
+    text('Existing Important Facility (EIF) Inspection Record Form', colX(10), baseline(1), 14, true, 'center');
+    text('(for Building) - Sheet ' + (page + 2) + ' of 3', colX(10), baseline(2), 11, true, 'center');
+    if (eif) text(eif, colX(20) - 2 * s, baseline(3), 12, true, 'right');
+    text(page ? "Cont' 16.PHOTOGRAPHS" : '16.PHOTOGRAPHS', colX(0) + 2 * s, baseline(4), 12, true);
+    if (!page) text('(The information is validated using the latest available digital aerial photographs.)', colX(6), baseline(4), 10, false);
+    PS_SLOT_LAYOUT.forEach((lay, i) => {
+      if (lay.page !== page) return;
+      const slot = psSlots[i], m = slot.meta, r = lay.fieldRow;
+      const pad = 2 * s;
+      text('Ref. No. :', colX(0) + pad, baseline(r), 10, false);  text(m.ref, colX(2) + pad, baseline(r), 10, false);
+      text('Remark:', colX(4) + pad, baseline(r), 10, false);     text(m.remark, colX(6) + pad, baseline(r), 10, false);
+      text('Source:', colX(11) + pad, baseline(r), 10, false);    text(m.source, colX(13) + pad, baseline(r), 10, false);
+      text('Date:', colX(16) + pad, baseline(r), 10, false);      text(m.date, colX(17) + pad, baseline(r), 10, false);
+      if (slot.img) {
+        let h = PS_PHOTO_H * s, w = h * slot.img.w / slot.img.h;
+        if (w > PS_BLOCK_W * s) { w = PS_BLOCK_W * s; h = w * slot.img.h / slot.img.w; }
+        doc.addImage(slot.img.dataUrl, 'JPEG', colX(10) - w / 2, rowTop(lay.photoRow), w, h);
+      } else if (page === 1) {
+        text('(NIL)', colX(8), baseline(lay.photoRow + 2), 16, true);                 /* AC30 in the template */
+      }
+    });
+  }
+  const name = (eif ? eif.replace(/[\/\\:*?"<>|]/g, '_') : 'EIF_Photos') + '.pdf';
+  doc.save(name);
+  setStatus('Photo Sheet PDF saved as ' + name + '.');
+}
+
+function psInit() {
+  $('psPdfBtn').onclick = () => { try { psBuildPdf(); } catch (e) { console.error(e); setStatus('Photo Sheet PDF failed: ' + (e.message || e)); } };
+  $('psPasteBtn').onclick = () => psPasteClipboard();
+  $('psClearAllBtn').onclick = () => { psSlots.forEach(sl => { sl.img = null; }); psRender(); setStatus('Photo Sheet cleared.'); };
+  $('psNoStreet').onchange = () => {
+    const defaults = psDefaultMeta($('psNoStreet').checked);
+    psSlots.forEach((sl, i) => { sl.meta = defaults[i]; });
+    psRender();
+  };
+  $('psUploadInput').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) { try { await psAddBlob(f, psUploadTarget >= 0 ? psUploadTarget : undefined); } catch (err) { setStatus('Photo Sheet upload failed: ' + (err.message || err)); } }
+    psUploadTarget = -1;
+  };
+  /* Ctrl+V anywhere while the Photo Sheet tab is shown */
+  document.addEventListener('paste', (e) => {
+    if (currentTab !== 'photo' || !e.clipboardData) return;
+    const item = Array.from(e.clipboardData.items).find(it => it.type.startsWith('image/'));
+    if (item) { e.preventDefault(); psAddBlob(item.getAsFile()).catch(err => setStatus('Photo Sheet paste failed: ' + (err.message || err))); }
+  });
+  psRender();
+}
+
+/* ===== Event listeners ===== */
+$('folderInput').onchange = onFolderInputSelected;
+$('pdfFileSelect').onchange = updatePdf;
+$('openOfficial3dBtn').onclick = openOfficial3d;
+$('openGoogleMapsBtn').onclick = openGoogleMaps;
+$('openStreetViewBtn').onclick = openStreetView;
+$('openGeoinfoBtn').onclick = openGeoinfo;
+$('eifUpBtn').onclick = () => selectEif(-1);
+$('eifDownBtn').onclick = () => selectEif(1);
+$('eifDropdown').onchange = (e) => jumpToEif(e.target.value);
+$('picFilter').onchange = onPicFilterHeaderChange;
+$('picFilterPanel').onchange = onPicFilterPanelChange;
+/* The guide starts open; its open / closed state is remembered between visits */
+try { if (localStorage.getItem('sightGuideOpen') === '0') $('guide').open = false; } catch (e) { /* storage unavailable */ }
+$('guide').addEventListener('toggle', () => { try { localStorage.setItem('sightGuideOpen', $('guide').open ? '1' : '0'); } catch (e) { /* storage unavailable */ } });
+$('excelFile').onchange = (e) => { const files = Array.from(e.target.files); if (files.length) loadExcelFiles(files); };
+$('exportJsonBtn').onclick = exportLinesJson;
+$('importJsonBtn').onclick = () => $('importJsonFile').click();
+$('jsonFolderBtn').onclick = async () => {
+  const res = await choosePhotoFolder();
+  if (res.ok) setStatus('JSON folder "' + photoDirHandle.name + '": ' + folderFiles.json.length + ' JSON file(s) found. Export JSON saves into it.');
+  else if (res.cancelled) setStatus('No folder chosen.');
+  else setStatus('JSON folder not available: ' + res.reason);
+};
+$('importJsonFile').onchange = async (e) => { await importLinesJson(e.target.files[0]); e.target.value = ''; };
+$('drawLineBtn').onclick = () => setLineMode(!drawLineMode);
+$('drawDeleteBtn').onclick = deleteLastLine;
+$('drawClearBtn').onclick = clearAllLines;
+$('screenshotBtn').onclick = copyScreenshot;
+$('resetViewBtn').onclick = resetMapViews;
+$('basemapSelect').onchange = () => applyBasemap($('basemapSelect').value);
+$('exportTableBtn2').onclick = exportTableCsv;
+$('exportXlsxBtn2').onclick = exportTableXlsx;
+$('autoCalcBtn').onclick = autoCalcTotal;
+$('load3dBtn').onclick = load3dMap;
+$('presetFrontBtn').onclick = () => presetView(0);
+$('presetBackBtn').onclick = () => presetView(180);
+$('presetLeftBtn').onclick = () => presetView(-90);
+$('presetRightBtn').onclick = () => presetView(90);
+$('camGroundBtn').onclick = () => cameraPreset('ground');
+$('camOverviewBtn').onclick = () => cameraPreset('overview');
+$('camCatchBtn').onclick = () => cameraPreset('catch');
+document.querySelectorAll('.tabBtn').forEach(btn => btn.onclick = () => switchTab(btn.dataset.tab));
+
+/* ===== Init ===== */
+showExcelStatus('idle', [{ badge: 'NO FILE', lines: ['No Excel loaded yet. Choose the working folder (step 1) or the building / non-building master Excel files (step 2).'] }]);
+updateJsonFolderStatus();
+buildMasterBatchHeader();
+renderMasterBatch();
+switchTab('geoinfo');
+try { psInit(); } catch (e) { console.warn('Photo Sheet init failed', e); }
+</script>
+</body>
+</html>

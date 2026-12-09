@@ -215,8 +215,8 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
     </div>
     <input id="importJsonFile" type="file" accept=".json,application/json" hidden>
     <button type="button" id="jsonFolderBtn" hidden style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
-    <!-- <div id="jsonFolderStatus"></div> -->
-    <!-- <div id="drawHint">Line: 2 clicks (arrow at end)</div> -->
+    <div id="jsonFolderStatus"></div>
+    <div id="drawHint">Line: 1st click = start, 2nd click = end (arrow at end). Colors: 1=red, 2=yellow, 3=green, 4+=purple. JSON = CustomGraphics format, HK1980 grid, saved as &lt;EIF&gt;.json.</div>
     <hr>
     <div id="status"></div>
   </section>
@@ -440,7 +440,7 @@ const BASEMAPS = {
 let currentBasemap = 'landsd-topo';
 
 /* ===== Utility ===== */
-const $ = id => document.getElementById(id);
+const $ = id => { const el = document.getElementById(id); if (el) return el; console.warn('Missing page element #' + id); (window.__missingIds = window.__missingIds || []).push(id); return document.createElement('div'); };
 function setStatus(s) { $('status').textContent = s; }
 
 /* ===== Coordinate transformation: HK1980 Grid <-> WGS84 (ITRF96) geographic =====
@@ -570,7 +570,7 @@ function onFolderInputSelected(e) {
     items.push({ name: f.name, dir, key: (dir ? dir + '/' : '') + f.name, lastModified: f.lastModified, getFile: async () => f });
   });
   const folderName = (files[0].webkitRelativePath || '').split('/')[0] || 'selected folder';
-  applyFolderScan(items, folderName).catch(err => { console.error(err); setStatus('Folder read failed: ' + (err.message || err)); });
+  applyFolderScan(items, folderName).catch(err => { console.error(err); setStatus('Folder read failed: ' + (err.message || err) + (window.__missingIds ? ' [missing: #' + window.__missingIds.join(', #') + ']' : '') + ' ' + String(err && err.stack || '').split('\n').slice(1,3).join(' | ')); });
 }
 
 /* Newest building and newest non-building master Excel among the matching files */

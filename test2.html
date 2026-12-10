@@ -223,7 +223,7 @@ end of option B (delete this line too) */
     <div class="preset-row">
       <button id="camGroundBtn" title="Ground-floor facility: close, shallow angle">Ground floor</button>
       <button id="camOverviewBtn" title="Building overview: oblique view from further back">Overview</button>
-      <button id="camCatchBtn" title="Facility and catchment: wide, keeps the current heading">Catchment</button>
+      <button id="camCatchBtn" title="Facility and catchment: wide, tilted away from the other two views">Catchment</button>
       <button id="load3dBtn" class="needs-load" title="Load / Reload 3D Map (click this first)">Load 3D</button>
     </div>
     <hr>
@@ -241,8 +241,11 @@ end of option B (delete this line too) */
     <button type="button" id="jsonFolderBtn" hidden style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
     <hr>
     <div style="margin-top:4px;font-size:11px;color:#ccc;font-weight:bold;">Experiment</div>
+    <label style="margin-top:3px;">Ground floor usage (shown in the Excel callout; suggested from the usage columns, edit if needed):
+      <input id="groundUsageInput" type="text" placeholder="e.g. Car Park">
+    </label>
     <div class="preset-row">
-      <button id="batchBtn" title="Building: Ground, Overview, Catchment. Non-building: Overview, Catchment. Fills the Photo Sheet, then downloads the Excel (named by EIF) and the EIF json.">Batch capture</button>
+      <button id="batchBtn" title="Building: Ground, Overview, Catchment. Non-building: Overview, Catchment. A failed view is retried with a changed heading and pitch. Fills the Photo Sheet, then downloads the Excel (named by EIF) and the EIF json.">Batch capture</button>
       <button id="batchCancelBtn" title="Stop after the current step">Cancel</button>
       <button id="suggestStoreysBtn" title="Estimate storeys from the 3D height (suggestion only)">Suggest storeys</button>
     </div>
@@ -260,7 +263,7 @@ end of option B (delete this line too) */
       <div id="tabBar">
         <button class="tabBtn active" data-tab="geoinfo">Basemap</button>
         <button class="tabBtn" data-tab="3d">3D Map</button>
-        <!-- <button class="tabBtn" data-tab="data">Data</button> -->
+        <button class="tabBtn" data-tab="data">Data</button>
         <button class="tabBtn" data-tab="pdf">PDF</button>
         <button class="tabBtn" data-tab="google">Google Map</button>
         <button class="tabBtn" data-tab="photo" title="Experimental: EIF photo sheet (Sheet 2 &amp; 3 of 3)">Photo Sheet</button>
@@ -1246,20 +1249,24 @@ function presetView(deltaHeading) {
 }
 
 /* ===== Camera presets for report photos (prototype) =====
-   Starting values only - tune on real EIFs. headingOffset is added to baseHeading3d (the Front heading);
-   null keeps the current camera heading. targetUp = metres above ground at the EIF point.
+   Starting values only - tune on real EIFs. headingOffset is added to baseHeading3d (the Front heading).
+   The three views point in different directions (0, +35 and -35 degrees) so their sight lines do not overlap;
+   even with the retry tweaks of a failed screenshot they stay at least 30 degrees apart.
+   targetUp = metres above ground at the EIF point.
    lookAt() is used directly, so pitch is NOT limited to the -70..-30 range of the manual controls.
    lookAt() locks the camera to a local frame around the target; lookAtTransform(IDENTITY) right after it
-   releases that lock (same view, free pan / rotate / zoom). */
+   releases that lock (same view, free pan / rotate / zoom).
+   tweak = { dH, dP } adds degrees to heading / pitch (used when a screenshot attempt failed). */
 const CAM_PRESETS = {
-  ground:   { label: 'Ground floor', headingOffset: 0,    pitch: -12, range: 40,  targetUp: 3 },
-  overview: { label: 'Overview',     headingOffset: 35,   pitch: -28, range: 120, targetUp: 15 },
-  catch:    { label: 'Catchment',    headingOffset: null, pitch: -25, range: 220, targetUp: 20 }
+  ground:   { label: 'Ground floor', headingOffset: 0,   pitch: -12, range: 40,  targetUp: 3 },
+  overview: { label: 'Overview',     headingOffset: 35,  pitch: -28, range: 120, targetUp: 15 },
+  catch:    { label: 'Catchment',    headingOffset: -35, pitch: -30, range: 220, targetUp: 20 }
 };
-function cameraPreset(key) {
+function cameraPreset(key, tweak) {
   const p = CAM_PRESETS[key];
   if (!p) return;
   if (!viewer || !updateCurrent()) { setStatus('Load 3D map first.'); return; }
+  const dH = tweak && tweak.dH || 0, dP = tweak && tweak.dP || 0;
   let ground = 0;
   try {
     if (viewer.scene.sampleHeightSupported) {
@@ -1268,29 +1275,33 @@ function cameraPreset(key) {
     }
   } catch (e) { /* tiles not ready: use ellipsoid height 0 */ }
   viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
-  const heading = p.headingOffset === null
-    ? clampHeading(Cesium.Math.toDegrees(viewer.camera.heading))
-    : clampHeading(baseHeading3d + p.headingOffset);
+  const heading = clampHeading(baseHeading3d + p.headingOffset + dH);
+  const pitch = Math.max(-80, Math.min(-5, p.pitch + dP));
   viewer.camera.lookAt(
     Cesium.Cartesian3.fromDegrees(currentLon, currentLat, ground + p.targetUp),
-    new Cesium.HeadingPitchRange(Cesium.Math.toRadians(heading), Cesium.Math.toRadians(p.pitch), p.range)
+    new Cesium.HeadingPitchRange(Cesium.Math.toRadians(heading), Cesium.Math.toRadians(pitch), p.range)
   );
   viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);   /* release the lock: pan / rotate freely afterwards */
   lastViewType = { ground: 'Ground', overview: 'Overview', catch: 'Catch' }[key] || 'Manual';
-  show3dControls(Math.max(0, ground + p.targetUp + p.range * Math.sin(Math.abs(Cesium.Math.toRadians(p.pitch)))), heading, p.pitch);
-  setStatus(p.label + ' view: heading ' + Math.round(heading) + ', pitch ' + p.pitch + ', range ' + p.range + ' m. Drag to move the camera. Wait for the tiles to sharpen, then press Screenshot.');
+  show3dControls(Math.max(0, ground + p.targetUp + p.range * Math.sin(Math.abs(Cesium.Math.toRadians(pitch)))), heading, pitch);
+  setStatus(p.label + ' view: heading ' + Math.round(heading) + ', pitch ' + Math.round(pitch) + ', range ' + p.range + ' m. Drag to move the camera. Wait for the tiles to sharpen, then press Screenshot.');
 }
 
 
-/* ===== Automation: validation, capture, batch, Photo Sheet Excel, checklist (v2) ===== */
+/* ===== Automation: validation, capture, batch, Photo Sheet Excel, checklist (v3) ===== */
 /* --- Settings you may edit --- */
 const AUTO = {
   settleMs: 600,          /* pause after moving the camera, before checking tiles */
-  tileTimeoutMs: 20000,   /* max wait for 3D tiles per view; the capture still happens, marked "Timeout" */
+  tileTimeoutMs: 20000,   /* max wait for 3D tiles per view; a timeout counts as a failed attempt */
   stableChecks: 2,        /* tiles must report "loaded" this many times in a row */
   pollMs: 250,
+  /* attempt 1 = the preset; attempts 2 and 3 change heading and pitch. Overview turns only away from the Ground view (+),
+     Catch only away (-), Ground only a little, so the three sight lines always stay at least 30 degrees apart. */
+  retryHeading: { Ground: [0, 5, -5], Overview: [0, 10, 18], Catch: [0, -10, -18] },
+  retryPitch: [0, -4, 4],
   floorHeightM: 3.5,      /* metres per storey for "Suggest storeys" */
-  ringRadiusM: 30         /* ring used to estimate the ground level around the EIF */
+  ringRadiusM: 30,        /* ring used to estimate the ground level around the EIF */
+  hillRadiiM: [80, 140]   /* rings used to find the higher ground (the hillside) */
 };
 
 /* --- Validation rules (column numbers follow the 39-column table: 16 Bldg Class, 19 Strength, 21 Material,
@@ -1369,10 +1380,24 @@ function isBuildingEif(eif) {
 }
 const viewsFor = eif => isBuildingEif(eif) ? ['Ground', 'Overview', 'Catch'] : ['Overview', 'Catch'];   /* the required photos */
 const slotFor = (vt, building) => (building ? { Ground: 0, Overview: 1, Catch: 2 } : { Overview: 0, Catch: 1 })[vt];
+const viewOfSlot = (i, noStreet) => (noStreet ? ['Overview', 'Catch'] : ['Ground', 'Overview', 'Catch'])[i];
+
+/* --- Ground floor usage text (suggested from the usage columns; you can edit it in the Experiment block) --- */
+function suggestGroundUsage(eif) {
+  const row = eifRow(eif);
+  if (!row) return '';
+  const num = i => { const v = parseFloat(row[i]); return isNaN(v) ? 0 : v; };
+  if (num(29) + num(30) > 0) return 'Car Park';
+  if (num(27) + num(28) > 0) return 'Lobby';
+  if (num(31) + num(32) > 0 && String(row[33] || '').trim()) return String(row[33]).trim();
+  if (String(row[26] || '').trim()) return String(row[26]).trim();
+  return '';
+}
 
 /* --- Capture log (one record per photo) --- */
 let captureLog = [];
 const captureStatus = {};       /* EIF -> { Ground, Overview, Catch, last } */
+const hillInfo = {};            /* EIF -> 'left' | 'right': side of the camera view where the ground is higher (Catch photo) */
 let lastViewType = 'Manual';
 let tilesetRef = null;
 let batchCancel = false, batchRunning = false;
@@ -1446,7 +1471,7 @@ function captureLines(eif) {
     const coords = [[sx, sy], [currentLon, currentLat]];
     lineMeta.set(coords, {
       EIF_ID: rec.EIF_ID, View_Type: rec.View_Type, Timestamp: rec.Timestamp, Status: rec.Status, Photo_Name: rec.Photo_Name,
-      Camera_Coordinates: cam
+      Attempts: rec.Attempts, Camera_Coordinates: cam
     });
     lines.push(coords);
   });
@@ -1464,14 +1489,57 @@ async function exportCaptureJson(afterBatch) {
   return true;
 }
 
+/* --- Callout shapes for the Excel sheet (drawn as pictures: the Excel library cannot create native Excel shapes) --- */
+/* lines: text lines; tip: [x, y] (or a function of the box width and height) = where the pointed tip is, from the top-left corner of the box */
+function makeCallout(lines, tip, align) {
+  const S = 2, font = '14px Calibri, Arial, sans-serif', lh = 18, pad = 10, half = 14, margin = 4;
+  const mctx = document.createElement('canvas').getContext('2d');
+  mctx.font = font;
+  const tw = Math.max.apply(null, lines.map(l => mctx.measureText(l).width));
+  const bw = Math.ceil(tw + 2 * pad), bh = lines.length * lh + 2 * pad;
+  const tipXY = typeof tip === 'function' ? tip(bw, bh) : tip;
+  const tipX = tipXY[0], tipY = tipXY[1];
+  const minX = Math.min(0, tipX) - margin, minY = Math.min(0, tipY) - margin;
+  const maxX = Math.max(bw, tipX) + margin, maxY = Math.max(bh, tipY) + margin;
+  const cw = Math.ceil(maxX - minX), ch = Math.ceil(maxY - minY);
+  const cv = document.createElement('canvas');
+  cv.width = cw * S; cv.height = ch * S;
+  const ctx = cv.getContext('2d');
+  ctx.scale(S, S); ctx.translate(-minX, -minY);
+  const dxOut = tipX < 0 ? -tipX : (tipX > bw ? tipX - bw : 0), dyOut = tipY < 0 ? -tipY : (tipY > bh ? tipY - bh : 0);
+  const edge = dyOut > 0 ? (tipY < 0 ? 'top' : 'bottom') : (tipX < 0 ? 'left' : 'right');   /* tail leaves the top / bottom edge when the tip is above / below the box */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const bx = clamp(tipX, 20, bw - 20), by = clamp(tipY, 18, bh - 18);
+  const pts = [[0, 0]];
+  if (edge === 'top') pts.push([bx - half, 0], [tipX, tipY], [bx + half, 0]);
+  pts.push([bw, 0]);
+  if (edge === 'right') pts.push([bw, by - half], [tipX, tipY], [bw, by + half]);
+  pts.push([bw, bh]);
+  if (edge === 'bottom') pts.push([bx + half, bh], [tipX, tipY], [bx - half, bh]);
+  pts.push([0, bh]);
+  if (edge === 'left') pts.push([0, by + half], [tipX, tipY], [0, by - half]);
+  ctx.beginPath();
+  pts.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#000000'; ctx.lineJoin = 'miter'; ctx.stroke();
+  ctx.fillStyle = '#000000'; ctx.font = font; ctx.textBaseline = 'top';
+  ctx.textAlign = align === 'left' ? 'left' : 'center';
+  lines.forEach((l, i) => ctx.fillText(l, align === 'left' ? pad : bw / 2, pad + i * lh));
+  return { dataUrl: cv.toDataURL('image/png'), w: cw, h: ch, tipInX: tipX - minX, tipInY: tipY - minY, boxW: bw, boxH: bh, edge, pts };
+}
+
 /* --- Photo Sheet as Excel (layout of the existing PDF / VBA: photo 8 cm high, centred on the left edge of column K) --- */
+const XL_COL_W = 4.3, XL_ROW_H = 16;                         /* default column width / row height of the Excel sheet */
 async function psDownloadXlsx() {
   if (!window.ExcelJS) { setStatus('Excel export needs the ExcelJS library (internet connection).'); return false; }
   const eif = $('eifNo').value.trim();
+  const noStreet = $('psNoStreet').checked;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(eifSafe(eif).replace(/[\[\]]/g, '_').slice(0, 31) || 'EIF');
-  for (let c = 1; c <= 40; c++) ws.getColumn(c).width = 4.8984375;
-  for (let r = 1; r <= 42; r++) ws.getRow(r).height = PS_ROWH(r);
+  try { ws.properties.defaultRowHeight = XL_ROW_H; ws.properties.defaultColWidth = XL_COL_W; } catch (e) { /* optional */ }
+  for (let c = 1; c <= 40; c++) ws.getColumn(c).width = XL_COL_W;
+  for (let r = 1; r <= 42; r++) ws.getRow(r).height = XL_ROW_H;
   const font = (size, bold) => ({ name: 'Times New Roman', size, bold: !!bold });
   const put = (r, c, v, size, bold, align) => { const cell = ws.getCell(r, c); cell.value = v; cell.font = font(size, bold); cell.alignment = { horizontal: align || 'left', vertical: 'bottom' }; };
   const thin = { style: 'thin' };
@@ -1485,7 +1553,13 @@ async function psDownloadXlsx() {
       if (b.top || b.bottom || b.left || b.right) { const cell = ws.getCell(r, c); cell.border = Object.assign({}, cell.border || {}, b); }
     }
   };
-  const colPx = 39, photoH = Math.round(8 / 2.54 * 96);
+  const colPx = Math.trunc(XL_COL_W * 7 + 5), rowPx = XL_ROW_H * 96 / 72, photoH = Math.round(8 / 2.54 * 96);
+  const place = (co, targetX, targetY) => {                   /* put a callout picture so its tip lands on (targetX, targetY) in sheet pixels */
+    const left = Math.max(0, targetX - co.tipInX), top = Math.max(0, targetY - co.tipInY);
+    const id = wb.addImage({ base64: co.dataUrl, extension: 'png' });
+    ws.addImage(id, { tl: { col: left / colPx, row: top / rowPx }, ext: { width: co.w, height: co.h }, editAs: 'oneCell' });
+  };
+  const usageText = ($('groundUsageInput').value || '').trim() || '(to be filled)';
   for (let page = 0; page < 2; page++) {
     const off = page * 20;
     ws.mergeCells(1, off + 1, 1, off + 20); ws.mergeCells(2, off + 1, 2, off + 20);
@@ -1507,6 +1581,25 @@ async function psDownloadXlsx() {
         if (w > 20 * colPx) { w = 20 * colPx; h = w * slot.img.h / slot.img.w; }
         const id = wb.addImage({ base64: slot.img.dataUrl, extension: 'jpeg' });
         ws.addImage(id, { tl: { col: off + 10 - (w / 2) / colPx, row: lay.photoRow - 1 }, ext: { width: w, height: h }, editAs: 'oneCell' });
+        /* callouts: tip of "Subject facility" at the photo centre; hillside / ground usage at their cells */
+        const vt = viewOfSlot(i, noStreet);
+        const cx = (off + 10) * colPx, cy = (lay.photoRow - 1) * rowPx + h / 2;      /* photo centre */
+        const side = vt === 'Catch' ? (hillInfo[eif] || 'left') : 'left';             /* side of the view where the hill is */
+        if (vt) {
+          /* "Subject facility": tip at the photo centre, box on the upper right (upper left when the hill is on the right) */
+          const toLeft = vt === 'Catch' && side === 'right';
+          place(makeCallout(['Subject facility'], (bw, bh) => toLeft ? [bw + 40, bh + 30] : [-40, bh + 30], 'center'), cx, cy);
+        }
+        if (vt === 'Catch') {
+          /* "Natural hillside": tip at Z11 (hill on the left) or AJ11 (hill on the right) of the second photo block; same offsets on other blocks */
+          const colCell = off + (side === 'left' ? 5 : 15);
+          const tx = (colCell + 0.5) * colPx, ty = (lay.photoRow + 1 + 0.5) * rowPx;   /* row 11 for a photo that starts at row 9 */
+          place(makeCallout(['Natural hillside'], (bw) => side === 'left' ? [30, -45] : [bw - 30, -45], 'center'), tx, ty);
+        }
+        if (vt === 'Ground') {
+          const tx = (off + 6 + 0.5) * colPx, ty = (lay.photoRow + 10 - 1 + 0.5) * rowPx;   /* G19 for a photo that starts at row 9 */
+          place(makeCallout(['Ground floor usage:', usageText], [30, -28], 'left'), tx, ty);
+        }
       } else if (page === 1) {
         put(lay.photoRow + 2, off + 9, '(NIL)', 16, true);
       }
@@ -1526,6 +1619,7 @@ function onEifChanged(eif) {
     psSlots.forEach(sl => { sl.img = null; });
     $('psNoStreet').checked = !isBuildingEif(eif);       /* non-building: no Ground photo */
     if ($('psNoStreet').onchange) $('psNoStreet').onchange();
+    $('groundUsageInput').value = suggestGroundUsage(eif);
     psRender();
     $('autoMsg').textContent = '';
   } catch (e) { console.warn('Photo Sheet reset failed', e); }
@@ -1538,6 +1632,31 @@ function onEifChanged(eif) {
     const now = $('eifNo').value.trim();
     if (now && now !== prev) onEifChanged(now);
   };
+}
+
+/* --- Higher ground (hillside): which side of the camera view is it on? --- */
+async function detectHillSide() {
+  try {
+    const pts = [];
+    const dLat = r => r / 110574, dLon = r => r / (111320 * Math.cos(Cesium.Math.toRadians(currentLat)));
+    for (let k = 0; k < 24; k++) {
+      const a = k * Math.PI / 12;
+      AUTO.hillRadiiM.forEach(r => pts.push(Cesium.Cartographic.fromDegrees(currentLon + dLon(r) * Math.sin(a), currentLat + dLat(r) * Math.cos(a))));
+    }
+    const res = await viewer.scene.sampleHeightMostDetailed(pts);
+    const n = AUTO.hillRadiiM.length;
+    let best = -1, bestH = -Infinity;
+    for (let k = 0; k < 24; k++) {
+      let s = 0, c = 0;
+      for (let j = 0; j < n; j++) { const h = res[k * n + j].height; if (isFinite(h)) { s += h; c++; } }
+      if (c && s / c > bestH) { bestH = s / c; best = k; }
+    }
+    if (best < 0) return null;
+    const bearing = best * 15;
+    const heading = Cesium.Math.toDegrees(viewer.camera.heading);
+    const rel = ((bearing - heading + 540) % 360) - 180;       /* negative = left of the viewing direction */
+    return rel < 0 ? 'left' : 'right';
+  } catch (e) { console.warn('Hill side not detected', e); return null; }
 }
 
 /* --- Batch capture --- */
@@ -1555,6 +1674,20 @@ async function waitForTiles() {
   }
   return 'Timeout';
 }
+/* An empty or one-colour frame (black / white / sky only) counts as a failed screenshot */
+function frameLooksBlank() {
+  try {
+    const small = document.createElement('canvas');
+    small.width = 32; small.height = 32;
+    const g = small.getContext('2d');
+    g.drawImage(viewer.scene.canvas, 0, 0, 32, 32);
+    const d = g.getImageData(0, 0, 32, 32).data;
+    let sum = 0, sum2 = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; sum += y; sum2 += y * y; n++; }
+    const mean = sum / n, sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
+    return sd < 4 || mean < 6 || mean > 250;
+  } catch (e) { return false; }
+}
 async function captureFrameBlob() {
   viewer.render();
   await new Promise(resolve => {
@@ -1562,7 +1695,9 @@ async function captureFrameBlob() {
     viewer.scene.postRender.addEventListener(f);
     setTimeout(resolve, 200);
   });
-  return new Promise((res, rej) => viewer.scene.canvas.toBlob(b => b ? res(b) : rej(new Error('toBlob failed')), 'image/jpeg', 0.92));
+  const blank = frameLooksBlank();
+  const blob = await new Promise((res, rej) => viewer.scene.canvas.toBlob(b => b ? res(b) : rej(new Error('toBlob failed')), 'image/jpeg', 0.92));
+  return { blob, blank };
 }
 function downloadBlob(name, blob) {
   const a = document.createElement('a');
@@ -1589,22 +1724,30 @@ async function batchCapture() {
   for (let i = 0; i < steps.length; i++) {
     const vt = steps[i];
     if (batchCancel) break;
-    setStatus('Batch ' + eif + (building ? ' (building)' : ' (non-building: no Ground photo)') + ' - ' + (i + 1) + '/' + steps.length + ': ' + vt + ' - moving camera...');
-    let status = 'Failed';
-    try {
-      cameraPreset(VIEW_TO_PRESET[vt]);
-      setStatus('Batch ' + eif + ' - ' + (i + 1) + '/' + steps.length + ': ' + vt + ' - waiting for 3D tiles...');
-      const w = await waitForTiles();
-      if (w === 'Cancelled') break;
-      const blob = await captureFrameBlob();
-      status = w;   /* Success or Timeout */
-      logCapture(vt, status, { Source: 'batch' });
-      try { await psAddBlob(blob, slotFor(vt, building)); } catch (e) { console.warn('Photo Sheet add failed', e); }
-    } catch (e) {
-      console.error(e);
-      logCapture(vt, 'Failed', { Source: 'batch', Error: String(e && e.message || e) });
+    let status = 'Failed', blob = null, attempts = 0, cancelled = false;
+    for (let a = 0; a < AUTO.retryPitch.length; a++) {
+      if (batchCancel) { cancelled = true; break; }
+      const tw = { dH: AUTO.retryHeading[vt][a], dP: AUTO.retryPitch[a] };
+      attempts = a + 1;
+      setStatus('Batch ' + eif + (building ? '' : ' (non-building: no Ground photo)') + ' - ' + (i + 1) + '/' + steps.length + ': ' + vt + (a ? ' - retry ' + a + ' (heading ' + (tw.dH >= 0 ? '+' : '') + tw.dH + ', pitch ' + (tw.dP >= 0 ? '+' : '') + tw.dP + ')' : '') + ' - moving camera...');
+      try {
+        cameraPreset(VIEW_TO_PRESET[vt], tw);
+        const w = await waitForTiles();
+        if (w === 'Cancelled') { cancelled = true; break; }
+        const shot = await captureFrameBlob();
+        blob = shot.blob;
+        status = shot.blank ? 'Failed' : w;           /* Success, Timeout or Failed (blank frame) */
+        if (status === 'Success') break;
+      } catch (e) {
+        console.error(e);
+        status = 'Failed';
+      }
     }
-    results.push(vt + '_' + status);
+    if (cancelled) break;
+    const rec = logCapture(vt, status, { Source: 'batch', Attempts: attempts });
+    if (blob && status !== 'Failed') { try { await psAddBlob(blob, slotFor(vt, building)); } catch (e) { console.warn('Photo Sheet add failed', e); } }
+    if (vt === 'Catch') { const side = await detectHillSide(); if (side) hillInfo[eif] = side; }
+    results.push(vt + '_' + status + (attempts > 1 ? ' (' + attempts + ' tries)' : ''));
   }
   batchRunning = false; $('batchBtn').disabled = false;
   if (batchCancel) { setStatus('Batch cancelled. ' + eif + ': ' + (results.join(', ') || 'nothing captured') + '.'); return; }

@@ -1530,7 +1530,7 @@ function makeCallout(lines, tip, align) {
 }
 
 /* --- Photo Sheet as Excel (layout of the existing PDF / VBA: photo 8 cm high, centred on the left edge of column K) --- */
-const XL_COL_W = 4.3, XL_ROW_H = 16;                         /* default column width / row height of the Excel sheet */
+const XL_COL_W = 6.0, XL_ROW_H = 32.0;                         /* default column width / row height of the Excel sheet */
 async function psDownloadXlsx() {
   if (!window.ExcelJS) { setStatus('Excel export needs the ExcelJS library (internet connection).'); return false; }
   const eif = $('eifNo').value.trim();

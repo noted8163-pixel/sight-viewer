@@ -10,6 +10,7 @@
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
 :root { --gap: 10px; --panel: 350px; }
 * { box-sizing: border-box; }
@@ -225,16 +226,6 @@ end of option B (delete this line too) */
       <button id="camCatchBtn" title="Facility and catchment: wide, keeps the current heading">Catchment</button>
       <button id="load3dBtn" class="needs-load" title="Load / Reload 3D Map (click this first)">Load 3D</button>
     </div>
-    <div class="preset-row">
-      <button id="batchBtn" title="Ground, Overview and Catchment: move, wait for 3D tiles, capture, log. Downloads 3 JPEGs.">Batch capture</button>
-      <button id="batchCancelBtn" title="Stop after the current step">Cancel</button>
-      <button id="suggestStoreysBtn" title="Estimate storeys from the 3D height (suggestion only)">Suggest storeys</button>
-    </div>
-    <div class="preset-row">
-      <button id="logExportBtn" title="Download the capture log (JSON)">Export capture log</button>
-      <button id="checklistBtn" title="Download the photo checklist (xlsx)">Export checklist</button>
-    </div>
-    <div id="autoMsg" style="font-size:10px;color:#ffeb3b;margin-top:3px;line-height:1.3;"></div>
     <hr>
     <div style="margin-top:4px;font-size:10px;color:#ccc;">Basemap draw (Line only):</div>
     <div class="link-row" style="margin-top:2px;">
@@ -249,6 +240,18 @@ end of option B (delete this line too) */
     <input id="importJsonFile" type="file" accept=".json,application/json" hidden>
     <button type="button" id="jsonFolderBtn" hidden style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
     <hr>
+    <div style="margin-top:4px;font-size:11px;color:#ccc;font-weight:bold;">Experiment</div>
+    <div class="preset-row">
+      <button id="batchBtn" title="Building: Ground, Overview, Catchment. Non-building: Overview, Catchment. Fills the Photo Sheet, then downloads the Excel (named by EIF) and the EIF json.">Batch capture</button>
+      <button id="batchCancelBtn" title="Stop after the current step">Cancel</button>
+      <button id="suggestStoreysBtn" title="Estimate storeys from the 3D height (suggestion only)">Suggest storeys</button>
+    </div>
+    <div class="preset-row">
+      <button id="logExportBtn" title="Save the capture lines as <EIF>.json (same format as Export JSON)">Export capture log</button>
+      <button id="checklistBtn" title="Download the photo checklist (xlsx)">Export checklist</button>
+    </div>
+    <div id="autoMsg" style="font-size:10px;color:#ffeb3b;margin-top:3px;line-height:1.3;"></div>
+    <hr>
     <div id="status"></div>
   </section>
   <section id="preview">
@@ -260,7 +263,7 @@ end of option B (delete this line too) */
         <!-- <button class="tabBtn" data-tab="data">Data</button> -->
         <button class="tabBtn" data-tab="pdf">PDF</button>
         <button class="tabBtn" data-tab="google">Google Map</button>
-        <!-- <button class="tabBtn" data-tab="photo" title="Experimental: EIF photo sheet (Sheet 2 &amp; 3 of 3)">Photo Sheet</button> -->
+        <button class="tabBtn" data-tab="photo" title="Experimental: EIF photo sheet (Sheet 2 &amp; 3 of 3)">Photo Sheet</button>
       </div>
       <select id="pdfFileSelect" class="hidden" title="PDF files in the working folder matching this EIF"></select>
       <select id="basemapSelect" title="Basemap source">
@@ -289,6 +292,7 @@ end of option B (delete this line too) */
           <label title="No street view photo: slot 1 = Overview, slot 2 = Catchment"><input type="checkbox" id="psNoStreet"> No street view</label>
           <button id="psPasteBtn" title="Paste image from clipboard into the next empty slot">Paste</button>
           <button id="psClearAllBtn">Clear all</button>
+          <button id="psXlsxBtn" title="Download the Photo Sheet as an Excel file named by EIF number">Download Excel</button>
           <button id="psPdfBtn" class="primary" title="Download Sheet 2 &amp; 3 of 3 as PDF named by EIF number">Download PDF</button>
         </div>
         <div id="psSlots"></div>
@@ -1278,7 +1282,7 @@ function cameraPreset(key) {
 }
 
 
-/* ===== Automation: validation, capture log, batch capture, checklist (v1) ===== */
+/* ===== Automation: validation, capture, batch, Photo Sheet Excel, checklist (v2) ===== */
 /* --- Settings you may edit --- */
 const AUTO = {
   settleMs: 600,          /* pause after moving the camera, before checking tiles */
@@ -1288,7 +1292,6 @@ const AUTO = {
   floorHeightM: 3.5,      /* metres per storey for "Suggest storeys" */
   ringRadiusM: 30         /* ring used to estimate the ground level around the EIF */
 };
-const VIEW_KEYS = { ground: 'Ground', overview: 'Overview', catch: 'Catch' };
 
 /* --- Validation rules (column numbers follow the 39-column table: 16 Bldg Class, 19 Strength, 21 Material,
        23 Storeys, 34 Total, 35 Occupancy) --- */
@@ -1353,14 +1356,29 @@ function applyValidation() {
   onTableCellChange = function (idx, value) { _cellChange(idx, value); try { applyValidation(); } catch (e) { console.warn('Validation failed', e); } };
 }
 
-/* --- Capture log --- */
-let captureLog = [];            /* one record per photo */
+/* --- Building / non-building rule: Ground photo only for buildings --- */
+let rowKind = new WeakMap();     /* table row -> 'Building master' | 'Non-building master' (filled when the Excel is read) */
+function eifRow(eif) { return tableData.find(r => String(r[1] || '').trim() === eif); }
+function isBuildingEif(eif) {
+  const row = eifRow(eif);
+  if (!row) return true;
+  const k = rowKind.get(row);
+  if (k === 'Non-building master') return false;
+  if (k === 'Building master') return true;
+  return !/non[\s-]*building/i.test(String(row[0] || '') + ' ' + String(row[13] || ''));
+}
+const viewsFor = eif => isBuildingEif(eif) ? ['Ground', 'Overview', 'Catch'] : ['Overview', 'Catch'];   /* the required photos */
+const slotFor = (vt, building) => (building ? { Ground: 0, Overview: 1, Catch: 2 } : { Overview: 0, Catch: 1 })[vt];
+
+/* --- Capture log (one record per photo) --- */
+let captureLog = [];
 const captureStatus = {};       /* EIF -> { Ground, Overview, Catch, last } */
 let lastViewType = 'Manual';
 let tilesetRef = null;
 let batchCancel = false, batchRunning = false;
+const lineMeta = new WeakMap(); /* line coordinates -> extra attributes written into the <EIF>.json */
 const hkNow = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('Z', '+08:00');
-const eifSafe = eif => String(eif || 'EIF').replace(/\//g, '_').trim();
+const eifSafe = eif => String(eif || 'EIF').replace(/[\/\\:*?"<>|]/g, '_').trim();
 function cameraRecord() {
   const c = viewer.camera;
   const cg = Cesium.Cartographic.fromCartesian(c.positionWC);
@@ -1375,30 +1393,14 @@ function logCapture(viewType, status, extra) {
   const eif = $('eifNo').value.trim();
   const rec = Object.assign({
     EIF_ID: eif, Timestamp: hkNow(), View_Type: viewType, Status: status,
-    File: eifSafe(eif) + '_' + viewType + '.jpg', Camera_Coordinates: viewer ? cameraRecord() : null
+    Photo_Name: eifSafe(eif) + '_' + viewType + '.jpg', Camera_Coordinates: viewer ? cameraRecord() : null
   }, extra || {});
   captureLog.push(rec);
-  if (VIEW_KEYS && ['Ground', 'Overview', 'Catch'].includes(viewType)) {
+  if (['Ground', 'Overview', 'Catch'].includes(viewType)) {
     const s = captureStatus[eif] = captureStatus[eif] || {};
     s[viewType] = status; s.last = rec.Timestamp;
   }
-  writeLogToFolder();
   return rec;
-}
-async function writeLogToFolder() {   /* only when the photolocation folder was already chosen (never asks) */
-  try {
-    if (!photoDirHandle) return;
-    const fh = await photoDirHandle.getFileHandle('capture_log.json', { create: true });
-    const w = await fh.createWritable();
-    await w.write(JSON.stringify(captureLog, null, 2));
-    await w.close();
-  } catch (e) { console.warn('capture_log.json not saved to the folder', e); }
-}
-function exportCaptureLog() {
-  if (!captureLog.length) { setStatus('No captures logged yet.'); return; }
-  const d = hkNow().slice(0, 10).replace(/-/g, '');
-  downloadText('capture_log_' + d + '.json', JSON.stringify(captureLog, null, 2), 'application/json;charset=utf-8');
-  setStatus('Capture log exported: ' + captureLog.length + ' record(s).');
 }
 /* Manual Screenshot button: keep its behaviour, then add a log record */
 {
@@ -1411,6 +1413,132 @@ function exportCaptureLog() {
 }
 /* Moving the camera by hand turns the view type back to Manual */
 ['pointerdown', 'wheel'].forEach(ev => $('cesiumContainer').addEventListener(ev, () => { lastViewType = 'Manual'; }, true));
+
+/* --- <EIF>.json: the existing sight-line export format, one line per photo (red, yellow, green), each at least 20 m --- */
+const MIN_LINE_M = 20;
+{
+  const _l2g = linesToGraphics;
+  linesToGraphics = function () {
+    const g = _l2g();
+    g.forEach((gr, i) => {
+      const meta = lineMeta.get(drawLines[i]);
+      if (meta) gr.attributes = Object.assign({ length: gr.attributes.length }, meta);
+    });
+    return g;
+  };
+}
+function captureLines(eif) {
+  const lines = [];
+  const mPerLat = 110574, mPerLon = 111320 * Math.cos(Cesium.Math.toRadians(currentLat));
+  viewsFor(eif).forEach(vt => {
+    const rec = captureLog.slice().reverse().find(r => r.EIF_ID === eif && r.View_Type === vt && r.Status !== 'Failed' && r.Camera_Coordinates);
+    if (!rec) return;
+    const cam = rec.Camera_Coordinates;
+    let sx = cam.lng, sy = cam.lat;                            /* start = camera position, end = the EIF */
+    const dx = (sx - currentLon) * mPerLon, dy = (sy - currentLat) * mPerLat;
+    const d = Math.hypot(dx, dy);
+    if (d < MIN_LINE_M) {                                       /* too short: pull the start back along the viewing direction */
+      let ux, uy;
+      if (d > 0.5) { ux = dx / d; uy = dy / d; }
+      else { const h = Cesium.Math.toRadians(cam.heading_deg); ux = -Math.sin(h); uy = -Math.cos(h); }
+      sx = currentLon + ux * MIN_LINE_M / mPerLon; sy = currentLat + uy * MIN_LINE_M / mPerLat;
+    }
+    const coords = [[sx, sy], [currentLon, currentLat]];
+    lineMeta.set(coords, {
+      EIF_ID: rec.EIF_ID, View_Type: rec.View_Type, Timestamp: rec.Timestamp, Status: rec.Status, Photo_Name: rec.Photo_Name,
+      Camera_Coordinates: cam
+    });
+    lines.push(coords);
+  });
+  return lines;
+}
+async function exportCaptureJson(afterBatch) {
+  const eif = $('eifNo').value.trim();
+  if (!viewer || !updateCurrent()) { setStatus('Load 3D map first.'); return false; }
+  const lines = captureLines(eif);
+  if (!lines.length) { setStatus('No captures logged for ' + eif + ' yet.'); return false; }
+  if (drawLines.length && !confirm((afterBatch ? 'Batch finished. ' : '') + 'Replace the ' + drawLines.length + ' line(s) now drawn for ' + eif + ' with the ' + lines.length + ' capture line(s) and save ' + eifFileName(eif) + '?')) return false;
+  drawLines = lines; drawDraft = [];
+  try { refreshDraw(); } catch (e) { console.warn('Draw refresh failed', e); }
+  await exportLinesJson();
+  return true;
+}
+
+/* --- Photo Sheet as Excel (layout of the existing PDF / VBA: photo 8 cm high, centred on the left edge of column K) --- */
+async function psDownloadXlsx() {
+  if (!window.ExcelJS) { setStatus('Excel export needs the ExcelJS library (internet connection).'); return false; }
+  const eif = $('eifNo').value.trim();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(eifSafe(eif).replace(/[\[\]]/g, '_').slice(0, 31) || 'EIF');
+  for (let c = 1; c <= 40; c++) ws.getColumn(c).width = 4.8984375;
+  for (let r = 1; r <= 42; r++) ws.getRow(r).height = PS_ROWH(r);
+  const font = (size, bold) => ({ name: 'Times New Roman', size, bold: !!bold });
+  const put = (r, c, v, size, bold, align) => { const cell = ws.getCell(r, c); cell.value = v; cell.font = font(size, bold); cell.alignment = { horizontal: align || 'left', vertical: 'bottom' }; };
+  const thin = { style: 'thin' };
+  const box = (r1, c1, r2, c2) => {
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+      const b = {};
+      if (r === r1) b.top = thin;
+      if (r === r2) b.bottom = thin;
+      if (c === c1) b.left = thin;
+      if (c === c2) b.right = thin;
+      if (b.top || b.bottom || b.left || b.right) { const cell = ws.getCell(r, c); cell.border = Object.assign({}, cell.border || {}, b); }
+    }
+  };
+  const colPx = 39, photoH = Math.round(8 / 2.54 * 96);
+  for (let page = 0; page < 2; page++) {
+    const off = page * 20;
+    ws.mergeCells(1, off + 1, 1, off + 20); ws.mergeCells(2, off + 1, 2, off + 20);
+    put(1, off + 1, 'Existing Important Facility (EIF) Inspection Record Form', 14, true, 'center');
+    put(2, off + 1, '(for Building) - Sheet ' + (page + 2) + ' of 3', 11, true, 'center');
+    box(1, off + 1, 2, off + 20); box(3, off + 1, 42, off + 20);
+    if (eif) put(3, off + 20, eif, 12, true, 'right');
+    put(4, off + 1, page ? "Cont' 16.PHOTOGRAPHS" : '16.PHOTOGRAPHS', 12, true);
+    if (!page) put(4, off + 7, '(The information is validated using the latest available digital aerial photographs.)', 10, false);
+    PS_SLOT_LAYOUT.forEach((lay, i) => {
+      if (lay.page !== page) return;
+      const slot = psSlots[i], m = slot.meta, r = lay.fieldRow;
+      put(r, off + 1, 'Ref. No. :', 10); put(r, off + 3, m.ref, 10);
+      put(r, off + 5, 'Remark:', 10);    put(r, off + 7, m.remark, 10);
+      put(r, off + 12, 'Source:', 10);   put(r, off + 14, m.source, 10);
+      put(r, off + 17, 'Date:', 10);     put(r, off + 18, m.date, 10);
+      if (slot.img) {
+        let h = photoH, w = h * slot.img.w / slot.img.h;
+        if (w > 20 * colPx) { w = 20 * colPx; h = w * slot.img.h / slot.img.w; }
+        const id = wb.addImage({ base64: slot.img.dataUrl, extension: 'jpeg' });
+        ws.addImage(id, { tl: { col: off + 10 - (w / 2) / colPx, row: lay.photoRow - 1 }, ext: { width: w, height: h }, editAs: 'oneCell' });
+      } else if (page === 1) {
+        put(lay.photoRow + 2, off + 9, '(NIL)', 16, true);
+      }
+    });
+  }
+  try { ws.pageSetup = { paperSize: 9, orientation: 'portrait', scale: 90, horizontalCentered: true, printArea: 'A1:AN42' }; } catch (e) { /* print setup is optional */ }
+  const buf = await wb.xlsx.writeBuffer();
+  const name = eifSafe(eif || 'EIF_Photos') + '.xlsx';
+  downloadBlob(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  setStatus('Photo Sheet saved as ' + name + '.');
+  return true;
+}
+
+/* --- EIF change: clear the Photo Sheet and set the slots for building / non-building --- */
+function onEifChanged(eif) {
+  try {
+    psSlots.forEach(sl => { sl.img = null; });
+    $('psNoStreet').checked = !isBuildingEif(eif);       /* non-building: no Ground photo */
+    if ($('psNoStreet').onchange) $('psNoStreet').onchange();
+    psRender();
+    $('autoMsg').textContent = '';
+  } catch (e) { console.warn('Photo Sheet reset failed', e); }
+}
+{
+  const _updateEif = updateEif;
+  updateEif = function () {
+    const prev = $('eifNo').value.trim();
+    _updateEif();
+    const now = $('eifNo').value.trim();
+    if (now && now !== prev) onEifChanged(now);
+  };
+}
 
 /* --- Batch capture --- */
 function waitMs(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -1441,31 +1569,37 @@ function downloadBlob(name, blob) {
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+const VIEW_TO_PRESET = { Ground: 'ground', Overview: 'overview', Catch: 'catch' };
 async function batchCapture() {
   if (batchRunning) return;
   if (!viewer) { setStatus('Load 3D map first.'); return; }
   if (!updateCurrent()) { setStatus('No EIF selected.'); return; }
   const eif = $('eifNo').value.trim();
+  const building = isBuildingEif(eif);
+  const steps = viewsFor(eif);
   batchRunning = true; batchCancel = false;
   $('batchBtn').disabled = true;
+  /* ask for the photolocation folder now, while the click is still fresh, so <EIF>.json can be saved there */
+  if (!photoDirHandle && window.showDirectoryPicker) { try { await choosePhotoFolder(); } catch (e) { /* download instead */ } }
+  psSlots.forEach(sl => { sl.img = null; });
+  $('psNoStreet').checked = !building;
+  if ($('psNoStreet').onchange) $('psNoStreet').onchange();
   switchTab('3d');
-  const steps = ['ground', 'overview', 'catch'];
   const results = [];
   for (let i = 0; i < steps.length; i++) {
-    const key = steps[i], vt = VIEW_KEYS[key];
+    const vt = steps[i];
     if (batchCancel) break;
-    setStatus('Batch ' + eif + ' (' + (i + 1) + '/3): ' + vt + ' - moving camera...');
+    setStatus('Batch ' + eif + (building ? ' (building)' : ' (non-building: no Ground photo)') + ' - ' + (i + 1) + '/' + steps.length + ': ' + vt + ' - moving camera...');
     let status = 'Failed';
     try {
-      cameraPreset(key);
-      setStatus('Batch ' + eif + ' (' + (i + 1) + '/3): ' + vt + ' - waiting for 3D tiles...');
+      cameraPreset(VIEW_TO_PRESET[vt]);
+      setStatus('Batch ' + eif + ' - ' + (i + 1) + '/' + steps.length + ': ' + vt + ' - waiting for 3D tiles...');
       const w = await waitForTiles();
       if (w === 'Cancelled') break;
       const blob = await captureFrameBlob();
       status = w;   /* Success or Timeout */
-      const rec = logCapture(vt, status, { Source: 'batch' });
-      try { downloadBlob(rec.File, blob); } catch (e) { console.warn('Download failed', e); }
-      try { await psAddBlob(blob); } catch (e) { console.warn('Photo Sheet add failed', e); }
+      logCapture(vt, status, { Source: 'batch' });
+      try { await psAddBlob(blob, slotFor(vt, building)); } catch (e) { console.warn('Photo Sheet add failed', e); }
     } catch (e) {
       console.error(e);
       logCapture(vt, 'Failed', { Source: 'batch', Error: String(e && e.message || e) });
@@ -1473,25 +1607,33 @@ async function batchCapture() {
     results.push(vt + '_' + status);
   }
   batchRunning = false; $('batchBtn').disabled = false;
-  setStatus((batchCancel ? 'Batch cancelled. ' : 'Batch done. ') + eif + ': ' + (results.join(', ') || 'nothing captured') + '.');
+  if (batchCancel) { setStatus('Batch cancelled. ' + eif + ': ' + (results.join(', ') || 'nothing captured') + '.'); return; }
+  setStatus('Batch captured ' + eif + ': ' + results.join(', ') + '. Saving Excel and JSON...');
+  let xl = false, js = false;
+  try { xl = await psDownloadXlsx(); } catch (e) { console.error(e); setStatus('Excel export failed: ' + (e && e.message || e)); }
+  try { js = await exportCaptureJson(true); } catch (e) { console.error(e); }
+  setStatus('Batch done. ' + eif + ': ' + results.join(', ') + '. Excel ' + (xl ? 'saved' : 'NOT saved') + ', JSON ' + (js ? 'saved' : 'not saved') + '.');
 }
 
 /* --- Checklist Excel --- */
 function exportChecklist() {
   if (!tableData.length) { setStatus('No table data loaded.'); return; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   /* commit a field still being edited */
-  const rows = [['EIF_NO', 'PIC', 'Ground', 'Overview', 'Catch', 'Status', 'Last_Capture']];
+  const rows = [['EIF_NO', 'PIC', 'Type', 'Ground', 'Overview', 'Catch', 'Complete', 'Status', 'Last_Capture']];
   const seen = new Set();
   tableData.forEach(r => {
     const eif = String(r[1] || '').trim();
     if (!eif || seen.has(eif)) return;
     seen.add(eif);
+    const building = isBuildingEif(eif);
     const s = captureStatus[eif] || {};
+    const cell = v => (v === 'Ground' && !building) ? 'N/A' : (s[v] || '');
     const parts = ['Ground', 'Overview', 'Catch'].filter(v => s[v]).map(v => v + '_' + s[v]);
-    rows.push([eif, r[PIC_COL] || '', s.Ground || '', s.Overview || '', s.Catch || '', parts.join('; ') || 'Not captured', s.last || '']);
+    const complete = viewsFor(eif).every(v => s[v] === 'Success' || s[v] === 'Timeout') ? 'Yes' : 'No';
+    rows.push([eif, r[PIC_COL] || '', building ? 'Building' : 'Non-building', cell('Ground'), cell('Overview'), cell('Catch'), complete, parts.join('; ') || 'Not captured', s.last || '']);
   });
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 44 }, { wch: 28 }];
+  ws['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 44 }, { wch: 28 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Photo checklist');
   const t = hkNow();
@@ -1755,6 +1897,8 @@ async function loadExcelFiles(files) {
   }
   picFilterValue = '';
   tableData = good.flatMap(r => r.table);
+  rowKind = new WeakMap();
+  good.forEach(r => r.table.forEach(row => rowKind.set(row, r.kind)));
   excelInUse = good.map(r => ({ fileName: r.fileName, sheetName: r.sheetName, kind: r.kind }));
   buildEifList();
   if (good.length > 1) entries.push({ lines: ['Total: ' + eifList.length + ' EIF from ' + good.length + ' files.'] });
@@ -2295,8 +2439,9 @@ $('camCatchBtn').onclick = () => cameraPreset('catch');
 $('batchBtn').onclick = batchCapture;
 $('batchCancelBtn').onclick = () => { batchCancel = true; setStatus('Cancelling after the current step...'); };
 $('suggestStoreysBtn').onclick = suggestStoreys;
-$('logExportBtn').onclick = exportCaptureLog;
+$('logExportBtn').onclick = () => exportCaptureJson(false);
 $('checklistBtn').onclick = exportChecklist;
+$('psXlsxBtn').onclick = () => psDownloadXlsx().catch(e => { console.error(e); setStatus('Excel export failed: ' + (e && e.message || e)); });
 document.querySelectorAll('.tabBtn').forEach(btn => btn.onclick = () => switchTab(btn.dataset.tab));
 
 /* ===== Init ===== */

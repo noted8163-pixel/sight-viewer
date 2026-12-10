@@ -74,6 +74,10 @@ hr { border:0; border-top:1px solid #555; margin:7px 0; }
 @media (prefers-reduced-motion: reduce) { #controls #load3dBtn.needs-load { animation: none; } }
 end of option B (delete this line too) */
 
+/* Validation: cells the checks flag */
+.mb-table td.bad { outline:2px solid #e53935; outline-offset:-2px; background:#3a0d0d !important; color:#ffb4ab; }
+.mb-table td.bad input, .mb-table td.bad select { border-color:#e53935; background:#3a0d0d; color:#ffb4ab; }
+
 /* ===== Right Preview Area ===== */
 #preview { flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; overflow:hidden; }
 #previewHeader { height:30px; margin:0; padding:0 6px; font-size:13px; background:#222; border-radius:4px 4px 0 0; display:flex; align-items:center; gap:8px; flex:0 0 30px; }
@@ -221,6 +225,16 @@ end of option B (delete this line too) */
       <button id="camCatchBtn" title="Facility and catchment: wide, keeps the current heading">Catchment</button>
       <button id="load3dBtn" class="needs-load" title="Load / Reload 3D Map (click this first)">Load 3D</button>
     </div>
+    <div class="preset-row">
+      <button id="batchBtn" title="Ground, Overview and Catchment: move, wait for 3D tiles, capture, log. Downloads 3 JPEGs.">Batch capture</button>
+      <button id="batchCancelBtn" title="Stop after the current step">Cancel</button>
+      <button id="suggestStoreysBtn" title="Estimate storeys from the 3D height (suggestion only)">Suggest storeys</button>
+    </div>
+    <div class="preset-row">
+      <button id="logExportBtn" title="Download the capture log (JSON)">Export capture log</button>
+      <button id="checklistBtn" title="Download the photo checklist (xlsx)">Export checklist</button>
+    </div>
+    <div id="autoMsg" style="font-size:10px;color:#ffeb3b;margin-top:3px;line-height:1.3;"></div>
     <hr>
     <div style="margin-top:4px;font-size:10px;color:#ccc;">Basemap draw (Line only):</div>
     <div class="link-row" style="margin-top:2px;">
@@ -1162,6 +1176,7 @@ function load3dMap() {
   baseHeading3d = heading;
   show3dControls(height, heading, pitch);
 
+  tilesetRef = null;
   if (viewer) viewer.destroy();
   viewer = new Cesium.Viewer('cesiumContainer', {
     animation: false, timeline: false, baseLayerPicker: false, geocoder: false,
@@ -1174,6 +1189,7 @@ function load3dMap() {
   const url = 'https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json?key=' + encodeURIComponent(apiKey);
   Cesium.Cesium3DTileset.fromUrl(url).then(ts => {
     viewer.scene.primitives.add(ts);
+    tilesetRef = ts;
     /* Fly to the EIF coordinate with the given heading/pitch/height */
     viewer.camera.flyTo({
       destination: Cesium.Cartesian3.fromDegrees(currentLon, currentLat, height),
@@ -1256,8 +1272,273 @@ function cameraPreset(key) {
     new Cesium.HeadingPitchRange(Cesium.Math.toRadians(heading), Cesium.Math.toRadians(p.pitch), p.range)
   );
   viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);   /* release the lock: pan / rotate freely afterwards */
+  lastViewType = { ground: 'Ground', overview: 'Overview', catch: 'Catch' }[key] || 'Manual';
   show3dControls(Math.max(0, ground + p.targetUp + p.range * Math.sin(Math.abs(Cesium.Math.toRadians(p.pitch)))), heading, p.pitch);
   setStatus(p.label + ' view: heading ' + Math.round(heading) + ', pitch ' + p.pitch + ', range ' + p.range + ' m. Drag to move the camera. Wait for the tiles to sharpen, then press Screenshot.');
+}
+
+
+/* ===== Automation: validation, capture log, batch capture, checklist (v1) ===== */
+/* --- Settings you may edit --- */
+const AUTO = {
+  settleMs: 600,          /* pause after moving the camera, before checking tiles */
+  tileTimeoutMs: 20000,   /* max wait for 3D tiles per view; the capture still happens, marked "Timeout" */
+  stableChecks: 2,        /* tiles must report "loaded" this many times in a row */
+  pollMs: 250,
+  floorHeightM: 3.5,      /* metres per storey for "Suggest storeys" */
+  ringRadiusM: 30         /* ring used to estimate the ground level around the EIF */
+};
+const VIEW_KEYS = { ground: 'Ground', overview: 'Overview', catch: 'Catch' };
+
+/* --- Validation rules (column numbers follow the 39-column table: 16 Bldg Class, 19 Strength, 21 Material,
+       23 Storeys, 34 Total, 35 Occupancy) --- */
+const VAL_RULES = {
+  requiredWhenClassFilled: [19, 21, 23, 35],            /* these must be filled once Building Class is filled */
+  storeyRange: { B1: [0, 3], B3: [4, 10], B4: [11, 11], B5: [21, 21] },   /* storey codes: 11 = 11-20, 21 = over 20 */
+  inUseCols: [24, 27, 29, 31], totalCol: 34, maxTotal: 100,
+  custom: [
+    /* Add your own checks here. Each returns { col, msg } or null. Example (needs an Area column, which this table does not have):
+    row => (parseFloat(row[23]) === 0 && parseFloat(row[99]) > 1000) ? { col: 23, msg: 'Storeys is 0 but area is over 1000' } : null, */
+  ]
+};
+function validateRow(row) {
+  const issues = [];
+  const add = (col, msg) => issues.push({ col, msg });
+  const cls = String(row[16] || '').trim();
+  const filled = i => String(row[i] === undefined || row[i] === null ? '' : row[i]).trim() !== '';
+  if (cls) {
+    VAL_RULES.requiredWhenClassFilled.forEach(i => { if (!filled(i)) add(i, COLUMNS[i].name + ' is empty but Building Class is ' + cls); });
+    const range = VAL_RULES.storeyRange[cls];
+    if (range && filled(23)) {
+      const n = parseFloat(row[23]);
+      if (!isNaN(n) && (n < range[0] || n > range[1])) add(23, 'Storeys ' + row[23] + ' does not fit Building Class ' + cls + ' (expected ' + range[0] + (range[1] !== range[0] ? '-' + range[1] : '') + ')');
+    }
+  }
+  if (filled(VAL_RULES.totalCol)) {
+    const total = parseFloat(row[VAL_RULES.totalCol]);
+    let sum = 0, any = false;
+    VAL_RULES.inUseCols.forEach(i => { const v = parseFloat(row[i]); if (!isNaN(v)) { sum += v; any = true; } });
+    if (!isNaN(total) && total > VAL_RULES.maxTotal) add(VAL_RULES.totalCol, 'Total ' + total + ' is over ' + VAL_RULES.maxTotal);
+    else if (!isNaN(total) && any && Math.abs(total - sum) > 0.5) add(VAL_RULES.totalCol, 'Total ' + total + ' differs from the in-use sum ' + sum + ' (see Auto Total)');
+  }
+  VAL_RULES.custom.forEach(fn => { try { const r = fn(row); if (r) issues.push(r); } catch (e) { /* ignore a broken custom rule */ } });
+  return issues;
+}
+function applyValidation() {
+  if (eifIndex < 0 || !eifList[eifIndex]) return;
+  const row = tableData[eifList[eifIndex].rowIndex];
+  if (!row) return;
+  const issues = validateRow(row);
+  const byCol = {};
+  issues.forEach(i => { (byCol[i.col] = byCol[i.col] || []).push(i.msg); });
+  ROW_GROUPS.forEach((group, gi) => {
+    const body = $('mbBody' + (gi + 1));
+    const tr = body && body.firstElementChild;
+    if (!tr) return;
+    group.forEach((ci, k) => {
+      const td = tr.children[k];
+      if (!td) return;
+      const msgs = byCol[ci];
+      td.classList.toggle('bad', !!msgs);
+      if (msgs) td.title = msgs.join('\n'); else td.removeAttribute('title');
+    });
+  });
+  const info = $('masterBatchInfo');
+  info.textContent = info.textContent.replace(/ \| Check: .*$/, '') + (issues.length ? ' | Check: ' + issues.length + ' issue(s), see red cells' : ' | Check: OK');
+}
+{
+  const _render = renderMasterBatch;
+  renderMasterBatch = function () { _render(); try { applyValidation(); } catch (e) { console.warn('Validation failed', e); } };
+  const _cellChange = onTableCellChange;
+  onTableCellChange = function (idx, value) { _cellChange(idx, value); try { applyValidation(); } catch (e) { console.warn('Validation failed', e); } };
+}
+
+/* --- Capture log --- */
+let captureLog = [];            /* one record per photo */
+const captureStatus = {};       /* EIF -> { Ground, Overview, Catch, last } */
+let lastViewType = 'Manual';
+let tilesetRef = null;
+let batchCancel = false, batchRunning = false;
+const hkNow = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('Z', '+08:00');
+const eifSafe = eif => String(eif || 'EIF').replace(/\//g, '_').trim();
+function cameraRecord() {
+  const c = viewer.camera;
+  const cg = Cesium.Cartographic.fromCartesian(c.positionWC);
+  const r = (v, n) => Math.round(v * Math.pow(10, n)) / Math.pow(10, n);
+  return {
+    lat: r(Cesium.Math.toDegrees(cg.latitude), 7), lng: r(Cesium.Math.toDegrees(cg.longitude), 7), alt_m: r(cg.height, 2),
+    xyz_ecef_m: [r(c.positionWC.x, 2), r(c.positionWC.y, 2), r(c.positionWC.z, 2)],
+    heading_deg: r(Cesium.Math.toDegrees(c.heading), 1), pitch_deg: r(Cesium.Math.toDegrees(c.pitch), 1)
+  };
+}
+function logCapture(viewType, status, extra) {
+  const eif = $('eifNo').value.trim();
+  const rec = Object.assign({
+    EIF_ID: eif, Timestamp: hkNow(), View_Type: viewType, Status: status,
+    File: eifSafe(eif) + '_' + viewType + '.jpg', Camera_Coordinates: viewer ? cameraRecord() : null
+  }, extra || {});
+  captureLog.push(rec);
+  if (VIEW_KEYS && ['Ground', 'Overview', 'Catch'].includes(viewType)) {
+    const s = captureStatus[eif] = captureStatus[eif] || {};
+    s[viewType] = status; s.last = rec.Timestamp;
+  }
+  writeLogToFolder();
+  return rec;
+}
+async function writeLogToFolder() {   /* only when the photolocation folder was already chosen (never asks) */
+  try {
+    if (!photoDirHandle) return;
+    const fh = await photoDirHandle.getFileHandle('capture_log.json', { create: true });
+    const w = await fh.createWritable();
+    await w.write(JSON.stringify(captureLog, null, 2));
+    await w.close();
+  } catch (e) { console.warn('capture_log.json not saved to the folder', e); }
+}
+function exportCaptureLog() {
+  if (!captureLog.length) { setStatus('No captures logged yet.'); return; }
+  const d = hkNow().slice(0, 10).replace(/-/g, '');
+  downloadText('capture_log_' + d + '.json', JSON.stringify(captureLog, null, 2), 'application/json;charset=utf-8');
+  setStatus('Capture log exported: ' + captureLog.length + ' record(s).');
+}
+/* Manual Screenshot button: keep its behaviour, then add a log record */
+{
+  const _shot = copyScreenshot;
+  copyScreenshot = async function () {
+    const was3d = currentTab === '3d' && !!viewer;
+    await _shot();
+    if (was3d) { try { logCapture(lastViewType, 'Success', { Source: 'manual screenshot' }); } catch (e) { console.warn('Log failed', e); } }
+  };
+}
+/* Moving the camera by hand turns the view type back to Manual */
+['pointerdown', 'wheel'].forEach(ev => $('cesiumContainer').addEventListener(ev, () => { lastViewType = 'Manual'; }, true));
+
+/* --- Batch capture --- */
+function waitMs(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function waitForTiles() {
+  await waitMs(AUTO.settleMs);
+  const t0 = Date.now();
+  let ok = 0;
+  while (Date.now() - t0 < AUTO.tileTimeoutMs) {
+    if (batchCancel) return 'Cancelled';
+    const loaded = tilesetRef ? tilesetRef.tilesLoaded : true;
+    ok = loaded ? ok + 1 : 0;
+    if (ok >= AUTO.stableChecks) return 'Success';
+    await waitMs(AUTO.pollMs);
+  }
+  return 'Timeout';
+}
+async function captureFrameBlob() {
+  viewer.render();
+  await new Promise(resolve => {
+    const f = () => { viewer.scene.postRender.removeEventListener(f); resolve(); };
+    viewer.scene.postRender.addEventListener(f);
+    setTimeout(resolve, 200);
+  });
+  return new Promise((res, rej) => viewer.scene.canvas.toBlob(b => b ? res(b) : rej(new Error('toBlob failed')), 'image/jpeg', 0.92));
+}
+function downloadBlob(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function batchCapture() {
+  if (batchRunning) return;
+  if (!viewer) { setStatus('Load 3D map first.'); return; }
+  if (!updateCurrent()) { setStatus('No EIF selected.'); return; }
+  const eif = $('eifNo').value.trim();
+  batchRunning = true; batchCancel = false;
+  $('batchBtn').disabled = true;
+  switchTab('3d');
+  const steps = ['ground', 'overview', 'catch'];
+  const results = [];
+  for (let i = 0; i < steps.length; i++) {
+    const key = steps[i], vt = VIEW_KEYS[key];
+    if (batchCancel) break;
+    setStatus('Batch ' + eif + ' (' + (i + 1) + '/3): ' + vt + ' - moving camera...');
+    let status = 'Failed';
+    try {
+      cameraPreset(key);
+      setStatus('Batch ' + eif + ' (' + (i + 1) + '/3): ' + vt + ' - waiting for 3D tiles...');
+      const w = await waitForTiles();
+      if (w === 'Cancelled') break;
+      const blob = await captureFrameBlob();
+      status = w;   /* Success or Timeout */
+      const rec = logCapture(vt, status, { Source: 'batch' });
+      try { downloadBlob(rec.File, blob); } catch (e) { console.warn('Download failed', e); }
+      try { await psAddBlob(blob); } catch (e) { console.warn('Photo Sheet add failed', e); }
+    } catch (e) {
+      console.error(e);
+      logCapture(vt, 'Failed', { Source: 'batch', Error: String(e && e.message || e) });
+    }
+    results.push(vt + '_' + status);
+  }
+  batchRunning = false; $('batchBtn').disabled = false;
+  setStatus((batchCancel ? 'Batch cancelled. ' : 'Batch done. ') + eif + ': ' + (results.join(', ') || 'nothing captured') + '.');
+}
+
+/* --- Checklist Excel --- */
+function exportChecklist() {
+  if (!tableData.length) { setStatus('No table data loaded.'); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   /* commit a field still being edited */
+  const rows = [['EIF_NO', 'PIC', 'Ground', 'Overview', 'Catch', 'Status', 'Last_Capture']];
+  const seen = new Set();
+  tableData.forEach(r => {
+    const eif = String(r[1] || '').trim();
+    if (!eif || seen.has(eif)) return;
+    seen.add(eif);
+    const s = captureStatus[eif] || {};
+    const parts = ['Ground', 'Overview', 'Catch'].filter(v => s[v]).map(v => v + '_' + s[v]);
+    rows.push([eif, r[PIC_COL] || '', s.Ground || '', s.Overview || '', s.Catch || '', parts.join('; ') || 'Not captured', s.last || '']);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 44 }, { wch: 28 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Photo checklist');
+  const t = hkNow();
+  XLSX.writeFile(wb, 'EIF_photo_checklist_' + t.slice(0, 10).replace(/-/g, '') + '_' + t.slice(11, 16).replace(':', '') + '.xlsx');
+  setStatus('Checklist exported: ' + (rows.length - 1) + ' EIF.');
+}
+
+/* --- Suggest storeys (a suggestion only: nothing is written until Accept is pressed) --- */
+let storeySuggestion = null;
+async function suggestStoreys() {
+  const msg = $('autoMsg');
+  msg.replaceChildren();
+  storeySuggestion = null;
+  if (!viewer || !updateCurrent()) { msg.textContent = 'Load 3D map first.'; return; }
+  if (eifIndex < 0 || !eifList[eifIndex]) { msg.textContent = 'No EIF selected.'; return; }
+  msg.textContent = 'Measuring height...';
+  try {
+    const pts = [Cesium.Cartographic.fromDegrees(currentLon, currentLat)];
+    const dLat = AUTO.ringRadiusM / 111320, dLon = AUTO.ringRadiusM / (111320 * Math.cos(Cesium.Math.toRadians(currentLat)));
+    for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8;
+      pts.push(Cesium.Cartographic.fromDegrees(currentLon + dLon * Math.sin(a), currentLat + dLat * Math.cos(a)));
+    }
+    const res = await viewer.scene.sampleHeightMostDetailed(pts);
+    const top = res[0].height;
+    const ring = res.slice(1).map(p => p.height).filter(h => isFinite(h));
+    if (!isFinite(top) || !ring.length) { msg.textContent = 'No estimate: 3D height could not be read here.'; return; }
+    const ground = Math.min.apply(null, ring);
+    const h = top - ground;
+    if (h < 2) { msg.textContent = 'No estimate: height difference is only ' + h.toFixed(1) + ' m.'; return; }
+    const n = Math.max(1, Math.round(h / AUTO.floorHeightM));
+    const code = n > 20 ? '21' : n > 10 ? '11' : String(n);
+    storeySuggestion = { eif: $('eifNo').value.trim(), code, n, h };
+    msg.textContent = 'Suggested: ' + n + ' storey(s) (about ' + h.toFixed(1) + ' m / ' + AUTO.floorHeightM + ' m' + (code !== String(n) ? ', stored as code ' + code : '') + '). Rough: slopes and podiums can mislead. ';
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Accept'; b.style.cssText = 'width:auto;padding:0 8px;margin-left:4px;';
+    b.onclick = () => {
+      if (!storeySuggestion || storeySuggestion.eif !== $('eifNo').value.trim()) { msg.textContent = 'EIF changed: measure again.'; return; }
+      tableData[eifList[eifIndex].rowIndex][23] = storeySuggestion.code;
+      renderMasterBatch();
+      msg.textContent = 'Storeys set to ' + storeySuggestion.code + ' for ' + storeySuggestion.eif + '.';
+    };
+    msg.appendChild(b);
+  } catch (e) {
+    console.error(e);
+    msg.textContent = 'No estimate: ' + (e && e.message ? e.message : e);
+  }
 }
 
 /* ===== Tab switching ===== */
@@ -1973,84 +2254,6 @@ function psInit() {
   psRender();
 }
 
-/* --- DATA ENGINE --- */
-const COLUMNS = [
-    { short:'Type', name:'Type', editable:false }, { short:'EIF_NO', name:'EIF_NO', editable:false }, 
-    { short:'Team', name:'Inspection Team Initials', editable:false }, { short:'Date', name:'Date', editable:false }, 
-    { short:'Dig.Data', name:'Digital Data', editable:false }, { short:'UAV', name:'UAV', editable:false }, 
-    { short:'Site Visit', name:'Site Visit', editable:false }, { short:'New?(Y/N)', name:'Newly constructed facility (Y/N)', editable:true, type:'select', options:['','Y','N'] },
-    { short:'Coord.Src', name:'Coordinate Source', editable:false }, { short:'Easting', name:'Easting', editable:false }, 
-    { short:'Northing', name:'Northing', editable:false }, { short:'Squatter?(Y/N)', name:'Squatter Number Evident (Y/N)', editable:false },
-    { short:'Squatter No.', name:'Squatter Number', editable:false }, { short:'Fac.Group', name:'Facility Group', editable:false }, 
-    { short:'Fac.Type', name:'Facility Type', editable:false }, { short:'Detail', name:'Detail (if any)', editable:false },
-    { short:'Bldg Class', name:'Building Class', editable:true, type:'select', options:['','B1','B2','B3','B4','B5','B6'] },
-    { short:'P/T/M', name:'P/T/M', editable:true, type:'select', options:['','P','T','M'] }, 
-    { short:'B6 Detail', name:'Detail (for B6)', editable:true }, { short:'Strength', name:'Strength', editable:true, type:'select', options:['','S1','S2','S3'] },
-    { short:'Str.Comment', name:'Comment on Building Strength', editable:true }, { short:'Material', name:'Material of Building', editable:true, type:'select', options:['','M1','M2','M3','M4','M5','M6','M7'] },
-    { short:'M7 Detail', name:'Details for M7', editable:true }, { short:'Storeys', name:'Number of Storeys', editable:true, type:'select', options:['','0','1','2','3','4','5','6','7','8','9','10','11','21'] },
-    { short:'%RIC(use)', name:'% Res/Ind/Com (In use)', editable:true }, { short:'%RIC(!use)', name:'% Res/Ind/Com (Not in use)', editable:true },
-    { short:'Use(Bldg)', name:'Use (Building Dictionary)', editable:true, type:'select', options:['','Residential Building','Commercial','Hotel_Host1','Office','Site Office','Work Shop','Factory','Hospital','Clinic','School','Gymnasium','Swimming Pool','Club House','Electric Substation','Pump House','Electricity Room','Water Tank','Water Meter Room','Ventilation Building','Toilet','Changing Room','Guard House','Guard Room','Warehouse','Storage','Petrol Station','Dangerous Goods Storage','WIP','Others','Temple','Pagoda','Tsz Tong','Sheltered Store','Prison','Barrack','Animal House','Aviary','Chicken Farm','Pigsty','Greenhouse','Plant Nursery','Canteen','Kitchen','Staircase','Hydrant','Lavatory','Restroom','Shelter','Ruin','Metre Room','Refuse Collection Point','Pavilion','Columbium','Kiln','Control Station','Subway','Foundation','Tunnel Portal','Open Space','Playground','Sitting-Out Area'] },
-    { short:'%Lob(use)', name:'% Lobby (In use)', editable:true }, { short:'%Lob(!use)', name:'% Lobby (Not in use)', editable:true },
-    { short:'%CP(use)', name:'% Car Park (In use)', editable:true }, { short:'%CP(!use)', name:'% Car Park (Not in use)', editable:true },
-    { short:'%Oth(use)', name:'% Other (In use)', editable:true }, { short:'%Oth(!use)', name:'% Other (Not in use)', editable:true },
-    { short:'Use(Oth)', name:'Use (Other)', editable:true, type:'select', options:['','Residential Building','Commercial','Hotel_Host1','Office','Site Office','Work Shop','Factory','Hospital','Clinic','School','Gymnasium','Swimming Pool','Club House','Electric Sub_Station','Pump House','Electricity Room','Water Tank','Water Meter Room','Ventilation Building','Toilet','Changing Room','Guard House','Guard Room','Warehouse','Storage','Petrol Station','Dangerous Goods Storage','WIP','Others','Temple','Pagoda','Tsz Tong','Sheltered Store','Prison','Barrack','Animal House','Aviary','Chicken Farm','Pigsty','Greenhouse','Plant Nursery','Canteen','Kitchen','Staircase','Hydrant','Lavatory','Restroom','Shelter','Ruin','Metre Room','Refuse Collection Point','Pavilion','Columbium','Kiln','Control Station','Subway','Foundation','Tunnel Portal','Open Space','Playground','Sitting-Out Area'] },
-    { short:'Total', name:'Total', editable:true }, { short:'Occ.Deg', name:'Degree of Occupancy', editable:true, type:'select', options:['','N','L','Y'] }, 
-    { short:'Comments', name:'General Comments', editable:false }, { short:'PIC', name:'Person-In-charge', editable:false }, { short:'Batch', name:'Batch', editable:false }
-];
-
-const PIC_COL = 37;
-let tableData = [];
-let eifList = [];
-
-function buildColMap(headers) {
-    const normalized = headers.map(h => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
-    const colMap = new Array(COLUMNS.length).fill(-1);
-    COLUMNS.forEach((col, i) => {
-        const aliases = (HEADER_ALIASES[i] || [col.name]).map(a => a.toLowerCase().replace(/[^a-z0-9]/g, ''));
-        for(let a of aliases) {
-            let idx = normalized.indexOf(a);
-            if(idx !== -1) { colMap[i] = idx; break; }
-        }
-    });
-    return colMap;
-}
-
-async function loadExcelFiles(files) {
-    const results = await Promise.all(files.map(f => readMasterWorkbook(f)));
-    tableData = [];
-    results.forEach(r => { if(r.ok) tableData.push(...r.table); });
-    buildEifList();
-    setStatus(`Imported ${tableData.length} records.`);
-}
-
-function buildEifList() {
-    eifList = tableData.map((row, idx) => ({ 
-        rowIndex: idx, eif: row[1] || '', E: parseFloat(row[9]), N: parseFloat(row[10]), pic: row[37] 
-    })).filter(x => x.eif);
-    populateEifDropdown();
-    populatePicFilter();
-}
-
-function populateEifDropdown() {
-    const sel = $('#eifDropdown');
-    sel.innerHTML = eifList.map(x => `<option value="${x.eif}">${x.eif}</option>`).join('');
-}
-
-function populatePicFilter() {
-    const pics = [...new Set(tableData.map(r => r[37]))].filter(Boolean);
-    $('#picFilter').innerHTML = '<option value="">All</option>' + pics.sort().map(p => `<option value="${p}">${p}</option>`).join('');
-}
-
-function renderMasterBatch() {
-    const row = tableData[eifList.findIndex(x => x.eif === $('#eifNo').value.trim())];
-    if (!row) return;
-    // Logic to update UI rows based on standard indices...
-    // [This part keeps your existing logic for rendering the grid]
-}
-
-function setStatus(s) { $('#status').textContent = s; }
-
-   
 /* ===== Event listeners ===== */
 $('folderInput').onchange = onFolderInputSelected;
 $('pdfFileSelect').onchange = updatePdf;
@@ -2089,6 +2292,11 @@ $('load3dBtn').onclick = () => { $('load3dBtn').classList.remove('needs-load'); 
 $('camGroundBtn').onclick = () => cameraPreset('ground');
 $('camOverviewBtn').onclick = () => cameraPreset('overview');
 $('camCatchBtn').onclick = () => cameraPreset('catch');
+$('batchBtn').onclick = batchCapture;
+$('batchCancelBtn').onclick = () => { batchCancel = true; setStatus('Cancelling after the current step...'); };
+$('suggestStoreysBtn').onclick = suggestStoreys;
+$('logExportBtn').onclick = exportCaptureLog;
+$('checklistBtn').onclick = exportChecklist;
 document.querySelectorAll('.tabBtn').forEach(btn => btn.onclick = () => switchTab(btn.dataset.tab));
 
 /* ===== Init ===== */

@@ -158,6 +158,9 @@ end of option B (delete this line too) */
   #controls { font-size:10px; }
   .tabBtn { font-size:10px; }
 }
+/* Centre mark: four arrows pointing at the middle of the 3D view. A page layer, so the Screenshot (canvas only) never contains it. */
+#centerMark { position:absolute; left:50%; top:50%; width:120px; height:120px; transform:translate(-50%,-50%); pointer-events:none; display:none; z-index:5; opacity:.75; }
+#cesiumContainer.active ~ #centerMark:not(.off) { display:block; }
 </style>
 </head>
 <body>
@@ -221,6 +224,9 @@ end of option B (delete this line too) */
       <button id="camCatchBtn" title="Facility and catchment: wide, keeps the current heading">Catchment</button>
       <button id="load3dBtn" class="needs-load" title="Load / Reload 3D Map (click this first)">Load 3D</button>
     </div>
+    <div class="preset-row">
+      <button id="centerMarkBtn" title="Show / hide the arrows that mark the centre of the 3D view (never in the screenshot)">Centre mark</button>
+    </div>
     <hr>
     <div style="margin-top:4px;font-size:10px;color:#ccc;">Basemap draw (Line only):</div>
     <div class="link-row" style="margin-top:2px;">
@@ -265,6 +271,12 @@ end of option B (delete this line too) */
     </div>
     <div id="mapArea">
       <div id="cesiumContainer"></div>
+      <svg id="centerMark" viewBox="-60 -60 120 120" aria-hidden="true">
+        <g fill="#ff1744" stroke="#fff" stroke-width="2" stroke-linejoin="round">
+          <path d="M0 -14 L-9 -38 L9 -38 Z"/><path d="M0 14 L-9 38 L9 38 Z"/>
+          <path d="M-14 0 L-38 -9 L-38 9 Z"/><path d="M14 0 L38 -9 L38 9 Z"/>
+        </g>
+      </svg>
       <iframe id="googleFrame" title="Google Map Preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       <iframe id="pdfFrame" title="PDF Preview"></iframe>
       <div id="geoinfoContainer" class="active"></div>
@@ -2008,6 +2020,7 @@ $('exportTableBtn2').onclick = exportTableCsv;
 $('exportXlsxBtn2').onclick = exportTableXlsx;
 $('autoCalcBtn').onclick = autoCalcTotal;
 $('load3dBtn').onclick = () => { $('load3dBtn').classList.remove('needs-load'); load3dMap(); };   /* highlight goes away after the first click */
+$('centerMarkBtn').onclick = () => $('centerMark').classList.toggle('off');
 $('camGroundBtn').onclick = () => cameraPreset('ground');
 $('camOverviewBtn').onclick = () => cameraPreset('overview');
 $('camCatchBtn').onclick = () => cameraPreset('catch');

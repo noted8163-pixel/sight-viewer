@@ -11,6 +11,7 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
 :root { --gap: 10px; --panel: 350px; }
 * { box-sizing: border-box; }
@@ -1400,14 +1401,16 @@ function addSightLine(info) {
   };
 }
 
-/* ===== Callouts on the exported photos: Subject facility, Natural hillside, Ground floor usage =====
-   Drawn as pictures (white box, black outline, pointed tip) and placed so the tip lands on the target:
+/* ===== Callouts: Subject facility, Natural hillside, Ground floor usage =====
+   Geometry copied from the template PDF (pages 2-3): Office "wedge rectangle callout" boxes, white fill, black outline, text 11 pt,
+   left aligned, vertically centred. Sizes and offsets below are in template points (1/72 inch of the PDF page).
    - Subject facility (every photo): tip at the centre of the photo.
    - Natural hillside (Catchment photo): tip at Z11 when the higher ground is on the left of the camera view, AJ11 when on the right
      (same position inside the block of the photo if the photo is not the third slot).
-   - Ground floor usage (Ground photo, buildings only): tip at G19, text from the "Ground floor usage" box of the Photo Sheet tab. */
+   - Ground floor usage (Ground photo, buildings only): tip at G19, text from the "Ground usage" box of the Photo Sheet tab. */
 const hillInfo = {};              /* EIF -> 'left' | 'right': side of the camera view where the ground is higher (found at the Catchment screenshot) */
 const HILL_RADII_M = [80, 140];   /* rings used to find the higher ground */
+const HILL_DEFAULT = 'right';     /* used when the hill side could not be found */
 async function detectHillSide() {
   try {
     const pts = [];
@@ -1447,69 +1450,73 @@ function psSlotForView(v) {                                  /* a screenshot goe
   const i = ($('psNoStreet').checked ? ['Overview', 'Catch'] : ['Ground', 'Overview', 'Catch']).indexOf(v);
   return i >= 0 ? i : undefined;
 }
-/* lines: text lines; tip: [x, y] (or a function of the box width and height) = where the pointed tip is, from the top-left corner of the box */
-function makeCallout(lines, tip, align) {
-  const S = 2, font = '14px Calibri, Arial, sans-serif', lh = 18, pad = 10, half = 14, margin = 4;
-  const mctx = document.createElement('canvas').getContext('2d');
-  mctx.font = font;
-  const tw = Math.max.apply(null, lines.map(l => mctx.measureText(l).width));
-  const bw = Math.ceil(tw + 2 * pad), bh = lines.length * lh + 2 * pad;
-  const tipXY = typeof tip === 'function' ? tip(bw, bh) : tip;
-  const tipX = tipXY[0], tipY = tipXY[1];
-  const minX = Math.min(0, tipX) - margin, minY = Math.min(0, tipY) - margin;
-  const maxX = Math.max(bw, tipX) + margin, maxY = Math.max(bh, tipY) + margin;
-  const cw = Math.ceil(maxX - minX), ch = Math.ceil(maxY - minY);
-  const cv = document.createElement('canvas');
-  cv.width = cw * S; cv.height = ch * S;
-  const ctx = cv.getContext('2d');
-  ctx.scale(S, S); ctx.translate(-minX, -minY);
-  const dyOut = tipY < 0 ? -tipY : (tipY > bh ? tipY - bh : 0);
-  const edge = dyOut > 0 ? (tipY < 0 ? 'top' : 'bottom') : (tipX < 0 ? 'left' : 'right');   /* the tail leaves the top / bottom edge when the tip is above / below the box */
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const bx = clamp(tipX, 20, bw - 20), by = clamp(tipY, 18, bh - 18);
-  const pts = [[0, 0]];
-  if (edge === 'top') pts.push([bx - half, 0], [tipX, tipY], [bx + half, 0]);
-  pts.push([bw, 0]);
-  if (edge === 'right') pts.push([bw, by - half], [tipX, tipY], [bw, by + half]);
-  pts.push([bw, bh]);
-  if (edge === 'bottom') pts.push([bx + half, bh], [tipX, tipY], [bx - half, bh]);
-  pts.push([0, bh]);
-  if (edge === 'left') pts.push([0, by + half], [tipX, tipY], [0, by - half]);
-  ctx.beginPath();
-  pts.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
-  ctx.closePath();
-  ctx.fillStyle = '#ffffff'; ctx.fill();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#000000'; ctx.lineJoin = 'miter'; ctx.stroke();
-  ctx.fillStyle = '#000000'; ctx.font = font; ctx.textBaseline = 'top';
-  ctx.textAlign = align === 'left' ? 'left' : 'center';
-  lines.forEach((l, i) => ctx.fillText(l, align === 'left' ? pad : bw / 2, pad + i * lh));
-  return { dataUrl: cv.toDataURL('image/png'), w: cw, h: ch, tipInX: tipX - minX, tipInY: tipY - minY };
-}
-/* The callouts of one photo slot. anchor: { c: true } = photo centre, or { col, row } = centre of that cell (col counted from the start of the
-   block, 0 = A; row is the sheet row, 1 = first row). Used by both the Excel and the PDF export. */
+/* The callouts of one photo slot.
+   tip: { c: true } = photo centre, or { col, row } = centre of that cell (col counted from the start of the block, 0 = A; row = sheet row).
+   dx, dy: from the tip to the top-left corner of the box, in template points. */
 function psCalloutSpecs(i, eif) {
   const vt = psViewOfSlot(i), lay = PS_SLOT_LAYOUT[i], specs = [];
   if (!vt) return specs;
-  const side = vt === 'Catch' ? (hillInfo[eif] || 'left') : 'left';          /* side of the view where the hill is */
-  const toLeft = vt === 'Catch' && side === 'right';                           /* hill on the right: Subject box goes to the upper left */
-  specs.push({ co: makeCallout(['Subject facility'], (bw, bh) => toLeft ? [bw + 40, bh + 30] : [-40, bh + 30], 'center'), anchor: { c: true } });
-  if (vt === 'Catch') specs.push({ co: makeCallout(['Natural hillside'], (bw) => side === 'left' ? [30, -45] : [bw - 30, -45], 'center'), anchor: { col: side === 'left' ? 5 : 15, row: lay.photoRow + 2 } });
-  if (vt === 'Ground') specs.push({ co: makeCallout(['Ground floor usage:', ($('groundUsageInput').value || '').trim() || '(to be filled)'], [30, -28], 'left'), anchor: { col: 6, row: lay.photoRow + 10 } });
+  const side = vt === 'Catch' ? (hillInfo[eif] || HILL_DEFAULT) : 'right';    /* side of the view where the hill is */
+  const toLeft = vt === 'Catch' && side === 'right';                          /* hill on the right: Subject box goes to the upper left */
+  specs.push({ lines: ['Subject facility'], w: 93.6, h: 24.4, tip: { c: true }, dx: toLeft ? -(45 + 93.6) : 45, dy: -(32 + 24.4) });
+  if (vt === 'Catch') specs.push({ lines: ['Natural hillside'], w: 93.6, h: 27, tip: { col: side === 'left' ? 5 : 15, row: lay.photoRow + 2 }, dx: side === 'left' ? -22.5 : -(93.6 - 22.5), dy: 34 });
+  if (vt === 'Ground') {
+    const usage = ($('groundUsageInput').value || '').trim();
+    specs.push({ lines: ['Ground floor usage: ', usage || '(to be filled)'], link: true, w: 110.4, h: 47.6, tip: { col: 6, row: lay.photoRow + 10 }, dx: -157.4, dy: -5.8 });
+  }
   return specs;
 }
+/* Corner points of an Office wedge-rectangle callout (relative to the box corner); the tip is at (tx, ty) */
+function wedgePoints(w, h, tx, ty) {
+  const dx = tx - w / 2, dy = ty - h / 2;
+  const side = Math.abs(dy) > Math.abs(dx * h / w) ? (dy < 0 ? 'top' : 'bottom') : (dx < 0 ? 'left' : 'right');
+  const xa = dx > 0 ? [7, 10] : [2, 5], ya = dy > 0 ? [7, 10] : [2, 5];
+  const x1 = w * xa[0] / 12, x2 = w * xa[1] / 12, y1 = h * ya[0] / 12, y2 = h * ya[1] / 12;
+  const p = [[0, 0]];
+  if (side === 'top') p.push([x1, 0], [tx, ty], [x2, 0]);
+  p.push([w, 0]);
+  if (side === 'right') p.push([w, y1], [tx, ty], [w, y2]);
+  p.push([w, h]);
+  if (side === 'bottom') p.push([x2, h], [tx, ty], [x1, h]);
+  p.push([0, h]);
+  if (side === 'left') p.push([0, y2], [tx, ty], [0, y1]);
+  return p;
+}
+
+/* ===== Saving next to the JSON: the photolocation folder (falls back to a normal download) ===== */
+function psSaveBlob(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function psSaveFile(name, blob) {
+  if (photoDirHandle) {
+    try {
+      if (photoDirHandle.queryPermission && await photoDirHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') await photoDirHandle.requestPermission({ mode: 'readwrite' });
+      const fh = await photoDirHandle.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(blob); await w.close();
+      return 'folder ' + photoDirHandle.name;
+    } catch (e) { console.warn('Could not write ' + name + ' into the folder', e); }
+  }
+  psSaveBlob(name, blob);
+  return 'downloads';
+}
+function psFileBase() { return (($('eifNo').value.trim()) || 'EIF_Photos').replace(/[\/\\:*?"<>|]/g, '_'); }
 
 /* ===== One Export button: JSON, Excel and PDF together ===== */
 async function exportAll() {
   const eif = $('eifNo').value.trim();
   if (!eif) { setStatus('Select an EIF first.'); return; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   /* commit a field still being edited */
+  /* the JSON, the Excel and the PDF all go to the same folder (photolocation): ask for it now, while the click is fresh */
+  if (!photoDirHandle && window.showDirectoryPicker) { try { await choosePhotoFolder(); } catch (e) { /* downloads instead */ } }
   const done = [], skipped = [];
-  /* JSON first: choosing the folder needs a fresh click */
   if (drawLines.length) { try { await exportLinesJson(); done.push('JSON'); } catch (e) { console.error(e); skipped.push('JSON failed'); } }
   else skipped.push('JSON (no sight lines drawn)');
   try { if (await psBuildXlsx()) done.push('Excel'); else skipped.push('Excel'); } catch (e) { console.error(e); skipped.push('Excel failed: ' + (e.message || e)); }
-  try { if (psBuildPdf()) done.push('PDF'); else skipped.push('PDF'); } catch (e) { console.error(e); skipped.push('PDF failed: ' + (e.message || e)); }
-  setStatus('Export ' + eif + ': ' + (done.join(' + ') || 'nothing') + ' saved' + (skipped.length ? '; not saved: ' + skipped.join(', ') : '') + '.');
+  try { if (await psBuildPdf()) done.push('PDF'); else skipped.push('PDF'); } catch (e) { console.error(e); skipped.push('PDF failed: ' + (e.message || e)); }
+  setStatus('Export ' + eif + ': ' + (done.join(' + ') || 'nothing') + ' saved' + (photoDirHandle ? ' in ' + photoDirHandle.name : ' (downloads)') + (skipped.length ? '; not saved: ' + skipped.join(', ') : '') + '.');
 }
 
 /* ===== Tab switching ===== */
@@ -2157,139 +2164,205 @@ function psSwap(a, b) {
 }
 
 /* Build the 2-page PDF (Sheet 2 of 3 and Sheet 3 of 3) */
-function psBuildPdf() {
+/* ===== Photo Sheet PDF: A4, laid out with the coordinates measured from the template PDF (pages 2-3) ===== */
+const PT = {
+  gx0: 46.3, colPitch: 25.085,                       /* x of column c = gx0 + c * colPitch (c = 0 is column A of the block) */
+  gy0: 55.8, rowH12: 13.95, rowH: 14.4, rowH32: 22.2,  /* row heights in points */
+  photoH: 8 * 28.35, photoLift: 17.5                 /* photo height (8 cm) and how far above the top of rows 9 / 28 the template puts it */
+};
+const ptX = c => PT.gx0 + c * PT.colPitch;
+const ptRowH = r => (r <= 2 ? PT.rowH12 : (r === 32 ? PT.rowH32 : PT.rowH));
+const ptRowTop = r => { let y = PT.gy0; for (let k = 1; k < r; k++) y += ptRowH(k); return y; };
+async function psBuildPdf() {
   if (!window.jspdf || !window.jspdf.jsPDF) { setStatus('Photo Sheet: jsPDF library not loaded (needs internet).'); return false; }
   const eif = $('eifNo').value.trim();
   const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-  const s = PS_SCALE;
-  const left = (PS_PAGE_W - PS_BLOCK_W * s) / 2;               /* horizontally centred */
-  const rowTop = r => { let y = 0; for (let k = 1; k < r; k++) y += PS_ROWH(k); return PS_MARGIN_TOP + y * s; };
-  const rowBottom = r => rowTop(r) + PS_ROWH(r) * s;
-  const colX = c => left + c * PS_COLW * s;
-  const baseline = r => rowBottom(r) - 4 * s;
-  const text = (str, x, y, size, bold, align) => {
-    doc.setFont('times', bold ? 'bold' : 'normal'); doc.setFontSize(size * s);
+  const base = (r, size) => ptRowTop(r + 1) - 0.2 * size;                      /* text baseline, bottom aligned in its row */
+  const text = (str, x, y, size, bold, align, rgb) => {
+    doc.setFont('times', bold ? 'bold' : 'normal'); doc.setFontSize(size);
+    const c = rgb || [0, 0, 0]; doc.setTextColor(c[0], c[1], c[2]);
     doc.text(String(str), x, y, align ? { align } : undefined);
   };
+  const BLUE = [0, 0, 255], BLUE2 = [51, 51, 255], WHITE = [255, 255, 255];
   for (let page = 0; page < 2; page++) {
     if (page) doc.addPage();
-    doc.setLineWidth(0.75);
-    doc.rect(left, rowTop(1), PS_BLOCK_W * s, rowBottom(2) - rowTop(1));        /* title box rows 1-2 */
-    doc.rect(left, rowTop(3), PS_BLOCK_W * s, rowBottom(42) - rowTop(3));       /* body box rows 3-42 */
-    text('Existing Important Facility (EIF) Inspection Record Form', colX(10), baseline(1), 14, true, 'center');
-    text('(for Building) - Sheet ' + (page + 2) + ' of 3', colX(10), baseline(2), 11, true, 'center');
-    if (eif) text(eif, colX(20) - 2 * s, baseline(3), 12, true, 'right');
-    text(page ? "Cont' 16.PHOTOGRAPHS" : '16.PHOTOGRAPHS', colX(0) + 2 * s, baseline(4), 12, true);
-    if (!page) text('(The information is validated using the latest available digital aerial photographs.)', colX(6), baseline(4), 10, false);
+    /* thick frame: left, right, top, line under the title, bottom */
+    doc.setFillColor(0, 0, 0);
+    doc.rect(43.4, 52.9, 2.9, 617.5, 'F'); doc.rect(548.0, 55.8, 2.9, 614.6, 'F');
+    doc.rect(46.3, 52.9, 504.6, 2.9, 'F'); doc.rect(46.3, 83.7, 504.6, 2.8, 'F'); doc.rect(46.3, 667.5, 504.6, 2.9, 'F');
+    text('Existing Important Facility (EIF) Inspection Record Form', ptX(10), base(1, 14), 14, true, 'center');
+    text('(for Building) - Sheet ' + (page + 2) + ' of 3', ptX(10), base(2, 11), 11, true, 'center');
+    if (eif) text(eif, ptX(20) - 0.6, base(3, 12), 12, true, 'right', WHITE);   /* white: invisible but searchable */
+    text(page ? "Cont' 16.PHOTOGRAPHS" : '16.PHOTOGRAPHS', ptX(0) + 0.6, base(4, 12), 12, true);
+    if (!page) text('(The information is validated using the latest available digital aerial photographs.)', ptX(6) + 0.4, base(4, 10), 10, false);
     PS_SLOT_LAYOUT.forEach((lay, i) => {
       if (lay.page !== page) return;
-      const slot = psSlots[i], m = slot.meta, r = lay.fieldRow;
-      const pad = 2 * s;
-      text('Ref. No. :', colX(0) + pad, baseline(r), 10, false);  text(m.ref, colX(2) + pad, baseline(r), 10, false);
-      text('Remark:', colX(4) + pad, baseline(r), 10, false);     text(m.remark, colX(6) + pad, baseline(r), 10, false);
-      text('Source:', colX(11) + pad, baseline(r), 10, false);    text(m.source, colX(13) + pad, baseline(r), 10, false);
-      text('Date:', colX(16) + pad, baseline(r), 10, false);      text(m.date, colX(17) + pad, baseline(r), 10, false);
+      const slot = psSlots[i], m = slot.meta, r = lay.fieldRow, y = base(r, 10), dx = 0.45;
+      const nil = v => String(v) === 'Nil';
+      text('Ref. No. :', ptX(0) + dx, y, 10, false);  text(m.ref, ptX(2) + dx, y, 10, false, null, BLUE);
+      text('Remark:', ptX(4) + dx, y, 10, false);     text(m.remark, ptX(6) + dx, y, 10, false, null, BLUE);
+      text('Source:', ptX(11) + dx, y, 10, false);    text(m.source, ptX(13) + dx, y, 10, false, null, BLUE2);
+      text('Date:', ptX(16) + dx, y - 0.8, 10, false); text(m.date, ptX(17) + dx, y - 0.8, 10, false, null, nil(m.date) ? BLUE2 : BLUE);
       if (slot.img) {
-        let h = PS_PHOTO_H * s, w = h * slot.img.w / slot.img.h;
-        if (w > PS_BLOCK_W * s) { w = PS_BLOCK_W * s; h = w * slot.img.h / slot.img.w; }
-        doc.addImage(slot.img.dataUrl, 'JPEG', colX(10) - w / 2, rowTop(lay.photoRow), w, h);
-        /* callouts, scaled like the photo (the Excel photo is 8 cm = 302 px high) */
-        const kk = (PS_PHOTO_H * s) / Math.round(8 / 2.54 * 96);
+        let h = PT.photoH, w = h * slot.img.w / slot.img.h;
+        if (w > 20 * PT.colPitch) { w = 20 * PT.colPitch; h = w * slot.img.h / slot.img.w; }
+        const top = ptRowTop(lay.photoRow) - PT.photoLift;
+        doc.addImage(slot.img.dataUrl, 'JPEG', ptX(10) - w / 2, top, w, h);
+        /* editable callouts: vector shapes + real text, drawn over the photo */
         psCalloutSpecs(i, eif).forEach(sp => {
-          const ax = sp.anchor.c ? colX(10) : colX(sp.anchor.col + 0.5);
-          const ay = sp.anchor.c ? rowTop(lay.photoRow) + h / 2 : rowTop(sp.anchor.row) + PS_ROWH(sp.anchor.row) * s / 2;
-          doc.addImage(sp.co.dataUrl, 'PNG', ax - sp.co.tipInX * kk, ay - sp.co.tipInY * kk, sp.co.w * kk, sp.co.h * kk);
+          const tx = sp.tip.c ? ptX(10) : ptX(sp.tip.col + 0.5);
+          const ty = sp.tip.c ? top + h / 2 : ptRowTop(sp.tip.row) + ptRowH(sp.tip.row) / 2;
+          const bx = tx + sp.dx, by = ty + sp.dy;
+          const pts = wedgePoints(sp.w, sp.h, tx - bx, ty - by);
+          const rel = [];
+          for (let k = 1; k < pts.length; k++) rel.push([pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]]);
+          doc.setFillColor(255, 255, 255); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.75);
+          doc.lines(rel, bx + pts[0][0], by + pts[0][1], [1, 1], 'FD', true);
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(0, 0, 0);
+          sp.lines.forEach((ln, k) => doc.text(ln, bx + 7.2, by + sp.h / 2 + 4.4 + (k - (sp.lines.length - 1) / 2) * 13.5));
         });
       } else if (page === 1) {
-        text('(NIL)', colX(8), baseline(lay.photoRow + 2), 16, true);                 /* AC30 in the template */
+        text('(NIL)', ptX(8), ptRowTop(lay.photoRow + 2) + 14.5, 16, true, null, BLUE);          /* AC30 in the template */
       }
     });
   }
-  const name = (eif ? eif.replace(/[\/\\:*?"<>|]/g, '_') : 'EIF_Photos') + '.pdf';
-  doc.save(name);
-  setStatus('Photo Sheet PDF saved as ' + name + '.');
+  const name = psFileBase() + '.pdf';
+  const where = await psSaveFile(name, doc.output('blob'));
+  setStatus('Photo Sheet PDF saved as ' + name + ' (' + where + ').');
   return true;
 }
 
-/* ===== Photo Sheet as Excel (same layout as the PDF above) =====
+/* ===== Photo Sheet as Excel (same layout as the PDF) =====
    Two blocks side by side on one sheet: columns A-T = Sheet 2 of 3, columns U-AN = Sheet 3 of 3, rows 1-42 each.
    Photos: 8 cm high, aspect locked, centred on the left edge of column K of the block, top at row 9 / row 28 (VBA FormatEIFPhotos).
+   Callouts are real Excel shapes (wedge rectangle callouts) added to the file after ExcelJS has written it (needs the JSZip script).
+   Row 44 holds the Ground floor usage text; the Ground callout is linked to that cell, so editing the cell edits the callout.
    Sizes you may edit: XL_COL_SHOWN = column width as Excel displays it, XL_ROW_H = row height in points. */
-const XL_COL_SHOWN = 4.3, XL_ROW_H = 16;
+const XL_COL_SHOWN = 4.23, XL_ROW_H = 15.4, XL_ROW32_H = 24;
 const XL_COL_W = XL_COL_SHOWN + 5 / 7;          /* the file stores the width plus 5 pixels of padding, so Excel displays XL_COL_SHOWN */
-function psFileBase() { return (($('eifNo').value.trim()) || 'EIF_Photos').replace(/[\/\\:*?"<>|]/g, '_'); }
-function psSaveBlob(name, blob) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+const XL_K = 1.41;                              /* Excel pixels per template point (callout sizes and offsets) */
+const XL_USAGE_CELL = 'F44';                    /* where the user writes the ground floor usage */
+const xlRowPt = r => (r === 32 ? XL_ROW32_H : XL_ROW_H);
+const xlRowPx = r => xlRowPt(r) * 96 / 72;
+const xlRowTopPx = r => { let y = 0; for (let k = 1; k < r; k++) y += xlRowPx(k); return y; };
+function xmlEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/* One callout as drawing XML. x, y, w, h in pixels from the top-left of the sheet; tip (tx, ty) in the same pixels. */
+function xlShapeXml(sp, id, x, y, w, h, tx, ty, colPx, sheetName) {
+  const E = 9525, col = Math.floor(x / colPx);
+  let row = 1; while (xlRowTopPx(row + 1) <= y) row++;                       /* row (1 based) that contains y */
+  const rowOff = y - xlRowTopPx(row), colOff = x - col * colPx;
+  const adj1 = Math.round((tx - x - w / 2) / w * 100000), adj2 = Math.round((ty - y - h / 2) / h * 100000);
+  const rpr = '<a:rPr lang="en-US" sz="1100"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="Aptos Narrow"/></a:rPr>';
+  let paras;
+  if (sp.link) {
+    const text = sp.lines.join('').replace(/\s+$/, '') ;
+    const guid = '{' + ('B6F15528-21DE-4FAA-801E-634DDDAF4B2B').replace(/.$/, String(id % 10)) + '}';
+    paras = '<a:p><a:pPr algn="l"/><a:fld id="' + guid + '" type="TxLink">' + rpr + '<a:pPr algn="l"/><a:t>' + xmlEsc(text) + '</a:t></a:fld><a:endParaRPr lang="en-US" sz="1100"/></a:p>';
+  } else {
+    paras = sp.lines.map(l => '<a:p><a:pPr algn="l"/><a:r>' + rpr + '<a:t>' + xmlEsc(l.replace(/\s+$/, '')) + '</a:t></a:r></a:p>').join('');
+  }
+  const link = sp.link ? "'" + sheetName.replace(/'/g, "''") + "'!$" + XL_USAGE_CELL.replace(/(\d+)/, '$$$1') : '';
+  return '<xdr:oneCellAnchor xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+    '<xdr:from><xdr:col>' + col + '</xdr:col><xdr:colOff>' + Math.round(colOff * E) + '</xdr:colOff><xdr:row>' + (row - 1) + '</xdr:row><xdr:rowOff>' + Math.round(rowOff * E) + '</xdr:rowOff></xdr:from>' +
+    '<xdr:ext cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/>' +
+    '<xdr:sp macro="" textlink="' + xmlEsc(link) + '"><xdr:nvSpPr><xdr:cNvPr id="' + id + '" name="Callout ' + id + '"/><xdr:cNvSpPr/></xdr:nvSpPr>' +
+    '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/></a:xfrm>' +
+    '<a:prstGeom prst="wedgeRectCallout"><a:avLst><a:gd name="adj1" fmla="val ' + adj1 + '"/><a:gd name="adj2" fmla="val ' + adj2 + '"/></a:avLst></a:prstGeom>' +
+    '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></xdr:spPr>' +
+    '<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="ctr"/><a:lstStyle/>' + paras + '</xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>';
+}
+async function xlInjectShapes(buf, shapesXml) {
+  if (!window.JSZip) return null;
+  const zip = await JSZip.loadAsync(buf);
+  const name = Object.keys(zip.files).find(n => /^xl\/drawings\/drawing\d+\.xml$/.test(n));
+  if (!name) return null;
+  const xml = await zip.file(name).async('string');
+  if (!/<\/xdr:wsDr>\s*$/.test(xml)) return null;
+  zip.file(name, xml.replace(/<\/xdr:wsDr>\s*$/, shapesXml + '</xdr:wsDr>'));
+  return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 async function psBuildXlsx() {
   if (!window.ExcelJS) { setStatus('Photo Sheet: ExcelJS library not loaded (needs internet).'); return false; }
   const eif = $('eifNo').value.trim();
+  const sheetName = psFileBase().replace(/[\[\]]/g, '_').slice(0, 31);
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(psFileBase().replace(/[\[\]]/g, '_').slice(0, 31));
+  const ws = wb.addWorksheet(sheetName);
   try { ws.properties.defaultRowHeight = XL_ROW_H; ws.properties.defaultColWidth = XL_COL_W; } catch (e) { /* optional */ }
   for (let c = 1; c <= 40; c++) ws.getColumn(c).width = XL_COL_W;
-  for (let r = 1; r <= 42; r++) ws.getRow(r).height = XL_ROW_H;
-  const put = (r, c, v, size, bold, align) => {
+  for (let r = 1; r <= 44; r++) ws.getRow(r).height = xlRowPt(r);
+  const BLUE = 'FF0000FF', BLUE2 = 'FF3333FF', WHITE = 'FFFFFFFF';
+  const put = (r, c, v, size, bold, align, argb) => {
     const cell = ws.getCell(r, c);
-    cell.value = v; cell.font = { name: 'Times New Roman', size, bold: !!bold };
+    cell.value = v; cell.font = { name: 'Times New Roman', size, bold: !!bold, color: { argb: argb || 'FF000000' } };
     cell.alignment = { horizontal: align || 'left', vertical: 'bottom' };
   };
-  const thin = { style: 'thin' };
-  const box = (r1, c1, r2, c2) => {
+  const thick = { style: 'thick' };
+  const frame = (r1, c1, r2, c2) => {                           /* thick outer frame, like the template */
     for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
       const b = {};
-      if (r === r1) b.top = thin;
-      if (r === r2) b.bottom = thin;
-      if (c === c1) b.left = thin;
-      if (c === c2) b.right = thin;
+      if (r === r1) b.top = thick;
+      if (r === r2) b.bottom = thick;
+      if (c === c1) b.left = thick;
+      if (c === c2) b.right = thick;
       if (b.top || b.bottom || b.left || b.right) { const cell = ws.getCell(r, c); cell.border = Object.assign({}, cell.border || {}, b); }
     }
   };
   const colPx = Math.round(XL_COL_W * 7), photoH = Math.round(8 / 2.54 * 96);
+  const shapes = [];
   for (let page = 0; page < 2; page++) {
     const off = page * 20;
     ws.mergeCells(1, off + 1, 1, off + 20); ws.mergeCells(2, off + 1, 2, off + 20);
     put(1, off + 1, 'Existing Important Facility (EIF) Inspection Record Form', 14, true, 'center');
     put(2, off + 1, '(for Building) - Sheet ' + (page + 2) + ' of 3', 11, true, 'center');
-    box(1, off + 1, 2, off + 20); box(3, off + 1, 42, off + 20);
-    if (eif) put(3, off + 20, eif, 12, true, 'right');
+    frame(1, off + 1, 42, off + 20);
+    for (let c = off + 1; c <= off + 20; c++) { const cell = ws.getCell(2, c); cell.border = Object.assign({}, cell.border || {}, { bottom: thick }); }   /* line under the title */
+    if (eif) put(3, off + 20, eif, 12, true, 'right', WHITE);        /* white: invisible but searchable */
     put(4, off + 1, page ? "Cont' 16.PHOTOGRAPHS" : '16.PHOTOGRAPHS', 12, true);
     if (!page) put(4, off + 7, '(The information is validated using the latest available digital aerial photographs.)', 10, false);
     PS_SLOT_LAYOUT.forEach((lay, i) => {
       if (lay.page !== page) return;
-      const slot = psSlots[i], m = slot.meta, r = lay.fieldRow;
-      put(r, off + 1, 'Ref. No. :', 10); put(r, off + 3, m.ref, 10);
-      put(r, off + 5, 'Remark:', 10);    put(r, off + 7, m.remark, 10);
-      put(r, off + 12, 'Source:', 10);   put(r, off + 14, m.source, 10);
-      put(r, off + 17, 'Date:', 10);     put(r, off + 18, m.date, 10);
+      const slot = psSlots[i], m = slot.meta, r = lay.fieldRow, nil = v => String(v) === 'Nil';
+      put(r, off + 1, 'Ref. No. :', 10); put(r, off + 3, m.ref, 10, false, 'left', BLUE);
+      put(r, off + 5, 'Remark:', 10);    put(r, off + 7, m.remark, 10, false, 'left', BLUE);
+      put(r, off + 12, 'Source:', 10);   put(r, off + 14, m.source, 10, false, 'left', BLUE2);
+      put(r, off + 17, 'Date:', 10);     put(r, off + 18, m.date, 10, false, 'left', nil(m.date) ? BLUE2 : BLUE);
       if (slot.img) {
         let h = photoH, w = h * slot.img.w / slot.img.h;
         if (w > 20 * colPx) { w = 20 * colPx; h = w * slot.img.h / slot.img.w; }
         const id = wb.addImage({ base64: slot.img.dataUrl, extension: 'jpeg' });
         ws.addImage(id, { tl: { col: off + 10 - (w / 2) / colPx, row: lay.photoRow - 1 }, ext: { width: w, height: h }, editAs: 'oneCell' });
-        const rowPx = XL_ROW_H * 96 / 72;
-        psCalloutSpecs(i, eif).forEach(sp => {                      /* callout pictures: their tip lands on the target */
-          const ax = sp.anchor.c ? (off + 10) * colPx : (off + sp.anchor.col + 0.5) * colPx;
-          const ay = sp.anchor.c ? (lay.photoRow - 1) * rowPx + h / 2 : (sp.anchor.row - 0.5) * rowPx;
-          const cid = wb.addImage({ base64: sp.co.dataUrl, extension: 'png' });
-          ws.addImage(cid, { tl: { col: Math.max(0, ax - sp.co.tipInX) / colPx, row: Math.max(0, ay - sp.co.tipInY) / rowPx }, ext: { width: sp.co.w, height: sp.co.h }, editAs: 'oneCell' });
+        psCalloutSpecs(i, eif).forEach(sp => {
+          const tx = sp.tip.c ? (off + 10) * colPx : (off + sp.tip.col + 0.5) * colPx;
+          const ty = sp.tip.c ? xlRowTopPx(lay.photoRow) + h / 2 : xlRowTopPx(sp.tip.row) + xlRowPx(sp.tip.row) / 2;
+          shapes.push({ sp, tx, ty, x: tx + sp.dx * XL_K, y: ty + sp.dy * XL_K, w: sp.w * XL_K, h: sp.h * XL_K });
         });
       } else if (page === 1) {
-        put(lay.photoRow + 2, off + 9, '(NIL)', 16, true);                       /* AC30 in the template */
+        put(lay.photoRow + 2, off + 9, '(NIL)', 16, true, 'left', BLUE);       /* AC30 in the template */
       }
     });
   }
-  /* Printing: A4 portrait, side margins chosen so exactly columns A-T fit one page width (the second block prints on page 2) */
+  /* Row 44: the text of the Ground floor usage callout (outside the print area) */
+  const usage = ($('groundUsageInput').value || '').trim();
+  put(44, 1, 'Ground floor facility:', 10, true);
+  ws.mergeCells(44, 6, 44, 20);
+  put(44, 6, 'Ground floor usage: ' + (usage || '(to be filled)'), 10, false, 'left', BLUE);
+  ws.getCell(44, 6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
   try {
     ws.pageSetup = { paperSize: 9, orientation: 'portrait', scale: 100, horizontalCentered: true, printArea: 'A1:AN42' };
     ws.pageSetup.margins = { left: 0.37, right: 0.37, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };
   } catch (e) { /* print setup is optional */ }
-  const buf = await wb.xlsx.writeBuffer();
+  let buf = await wb.xlsx.writeBuffer();
+  let note = '';
+  if (shapes.length) {
+    try {
+      const xml = shapes.map((s, k) => xlShapeXml(s.sp, 2000 + k, s.x, s.y, s.w, s.h, s.tx, s.ty, colPx, sheetName)).join('');
+      const withShapes = await xlInjectShapes(buf, xml);
+      if (withShapes) buf = withShapes; else note = ' Callouts were not added (the JSZip library did not load).';
+    } catch (e) { console.warn('Callouts not added to the Excel', e); note = ' Callouts were not added to the Excel.'; }
+  }
   const name = psFileBase() + '.xlsx';
-  psSaveBlob(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  setStatus('Photo Sheet Excel saved as ' + name + '.');
+  const where = await psSaveFile(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  setStatus('Photo Sheet Excel saved as ' + name + ' (' + where + ').' + note);
   return true;
 }
 

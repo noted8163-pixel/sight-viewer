@@ -10,6 +10,7 @@
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
 :root { --gap: 10px; --panel: 350px; }
 * { box-sizing: border-box; }
@@ -158,8 +159,14 @@ end of option B (delete this line too) */
   #controls { font-size:10px; }
   .tabBtn { font-size:10px; }
 }
+/* View buttons use the same colours as their sight lines: Ground red, Overview yellow, Catchment green */
+#controls #camGroundBtn   { background:rgb(255,0,0);   color:#fff; border:1px solid #ff8a80; }
+#controls #camOverviewBtn { background:rgb(255,255,0); color:#000; border:1px solid #fff59d; }
+#controls #camCatchBtn    { background:rgb(0,176,80);  color:#fff; border:1px solid #81c784; }
+#controls .vbtn.sel { outline:2px solid #fff; outline-offset:1px; font-weight:bold; }
+#controls .vbtn.na  { opacity:.4; }
 /* Centre mark: four arrows pointing at the middle of the 3D view. A page layer, so the Screenshot (canvas only) never contains it. */
-#centerMark { position:absolute; left:50%; top:50%; width:120px; height:120px; transform:translate(-50%,-50%); pointer-events:none; display:none; z-index:5; opacity:.45; }
+#centerMark { position:absolute; left:50%; top:50%; width:120px; height:120px; transform:translate(-50%,-50%); pointer-events:none; display:none; z-index:5; opacity:.5; }
 #cesiumContainer.active ~ #centerMark:not(.off) { display:block; }
 </style>
 </head>
@@ -219,9 +226,9 @@ end of option B (delete this line too) */
       <label>Pitch (&deg;):<input id="pitch3d" type="number" value="-45" step="0.1" min="-70" max="-30" readonly></label>
     </div>
     <div class="preset-row">
-      <button id="camGroundBtn" title="Ground-floor facility: close, shallow angle">Ground floor</button>
-      <button id="camOverviewBtn" title="Building overview: oblique view from further back">Overview</button>
-      <button id="camCatchBtn" title="Facility and catchment: wide, keeps the current heading">Catchment</button>
+      <button id="camGroundBtn" class="vbtn" title="RED. Ground-floor facility (buildings only): close, shallow angle. The next Screenshot draws the red sight line.">Ground floor</button>
+      <button id="camOverviewBtn" class="vbtn" title="YELLOW. Overview of the facility: oblique view from further back. The next Screenshot draws the yellow sight line.">Overview</button>
+      <button id="camCatchBtn" class="vbtn" title="GREEN. Facility and catchment: wide view. The next Screenshot draws the green sight line.">Catchment</button>
       <button id="load3dBtn" class="needs-load" title="Load / Reload 3D Map (click this first)">Load 3D</button>
     </div>
     <div class="preset-row">
@@ -235,7 +242,7 @@ end of option B (delete this line too) */
       <button type="button" id="drawClearBtn" title="Clear all lines">Clear</button>
     </div>
     <div class="link-row" style="margin-top:3px;">
-      <button type="button" id="exportJsonBtn">Export JSON (HK1980)</button>
+      <button type="button" id="exportAllBtn" title="Save the sight lines as &lt;EIF&gt;.json (HK1980), and the Photo Sheet as Excel and PDF, all named by EIF number">Export (JSON + Excel + PDF)</button>
       <button type="button" id="importJsonBtn">Import JSON</button>
     </div>
     <input id="importJsonFile" type="file" accept=".json,application/json" hidden>
@@ -252,7 +259,7 @@ end of option B (delete this line too) */
         <!-- <button class="tabBtn" data-tab="data">Data</button> -->
         <button class="tabBtn" data-tab="pdf">PDF</button>
         <button class="tabBtn" data-tab="google">Google Map</button>
-        <!-- <button class="tabBtn" data-tab="photo" title="Experimental: EIF photo sheet (Sheet 2 &amp; 3 of 3)">Photo Sheet</button> -->
+        <button class="tabBtn" data-tab="photo" title="EIF photo sheet (Sheet 2 &amp; 3 of 3)">Photo Sheet</button>
       </div>
       <select id="pdfFileSelect" class="hidden" title="PDF files in the working folder matching this EIF"></select>
       <select id="basemapSelect" title="Basemap source">
@@ -287,7 +294,7 @@ end of option B (delete this line too) */
           <label title="No street view photo: slot 1 = Overview, slot 2 = Catchment"><input type="checkbox" id="psNoStreet"> No street view</label>
           <button id="psPasteBtn" title="Paste image from clipboard into the next empty slot">Paste</button>
           <button id="psClearAllBtn">Clear all</button>
-          <button id="psPdfBtn" class="primary" title="Download Sheet 2 &amp; 3 of 3 as PDF named by EIF number">Download PDF</button>
+<label title="Text of the Ground floor usage callout in the exported photo sheet (suggested from the usage columns)">Ground usage <input id="groundUsageInput" type="text" placeholder="e.g. Car Park" style="width:110px;height:20px;font-size:11px;"></label>
         </div>
         <div id="psSlots"></div>
         <input id="psUploadInput" type="file" accept="image/*" hidden>
@@ -442,12 +449,17 @@ const DRAW_COLORS = [
   [0, 176, 80, 179],      // green
   [191, 64, 255, 179]     // bright purple
 ];
+/* A line may carry its own colour number (colorIdx) so that Overview stays yellow and Catchment green even when there is no Ground line */
+function lineColorIdx(idx) {
+  const l = drawLines[idx];
+  return (l && l.colorIdx !== undefined) ? l.colorIdx : idx;
+}
 function drawColorRgba(idx) {
-  const c = DRAW_COLORS[Math.min(idx, DRAW_COLORS.length - 1)];
+  const c = DRAW_COLORS[Math.min(lineColorIdx(idx), DRAW_COLORS.length - 1)];
   return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (c[3] / 255) + ')';
 }
 function drawColorArray(idx) {
-  return DRAW_COLORS[Math.min(idx, DRAW_COLORS.length - 1)];
+  return DRAW_COLORS[Math.min(lineColorIdx(idx), DRAW_COLORS.length - 1)];
 }
 
 /* ===== Basemap config ===== */
@@ -783,7 +795,7 @@ function savedFC() {
     feats.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: end },
-      properties: { color: color, bearing: bearing, isArrow: true, idx: idx, icon: arrowIconName(idx) }
+      properties: { color: color, bearing: bearing, isArrow: true, idx: idx, icon: arrowIconName(Math.min(lineColorIdx(idx), DRAW_COLORS.length - 1)) }
     });
     /* Start point marker (small circle) */
     feats.push({
@@ -958,7 +970,11 @@ function parseLinesJson(text) {
     geom.paths.forEach(path => {
       const coords = (path || []).filter(v => Array.isArray(v) && v.length >= 2 && isFinite(v[0]) && isFinite(v[1]))
         .map(v => { const p = hk1980ToWgs84(parseFloat(v[0]), parseFloat(v[1])); return [p.lon, p.lat]; });
-      if (coords.length >= 2) lines.push(coords);
+      if (coords.length >= 2) {
+        const sc = item.symbol && item.symbol.color;      /* keep the line colour: red = Ground, yellow = Overview, green = Catchment */
+        if (Array.isArray(sc)) { const k = DRAW_COLORS.findIndex(c => c[0] === sc[0] && c[1] === sc[1] && c[2] === sc[2]); if (k >= 0) coords.colorIdx = k; }
+        lines.push(coords);
+      }
     });
   });
   return lines;
@@ -1272,6 +1288,230 @@ function cameraPreset(key) {
   setStatus(p.label + ' view: heading ' + Math.round(heading) + ', pitch ' + p.pitch + ', range ' + p.range + ' m. Drag to move the camera. Wait for the tiles to sharpen, then press Screenshot.');
 }
 
+/* ===== Sight line from the camera to the EIF, drawn when the user takes a screenshot =====
+   The user first clicks Ground / Overview / Catchment (red / yellow / green button). The next Screenshot draws one line
+   from the camera position to the EIF in the matching colour. The lines are always kept in this order:
+   building: 1) Ground (red)  2) Overview (yellow)  3) Catchment (green); non-building: 1) Overview (yellow)  2) Catchment (green).
+   Taking the same view again replaces its line. Export JSON saves them as before (<EIF>.json). */
+const VIEW_COLOR = { Ground: 0, Overview: 1, Catch: 2 };          /* index in DRAW_COLORS: red, yellow, green */
+const VIEW_LABEL = { Ground: 'Ground (red)', Overview: 'Overview (yellow)', Catch: 'Catchment (green)' };
+const MIN_LINE_M = 20;                                              /* shortest line drawn, in metres */
+let currentView = null;
+let rowKind = new WeakMap();      /* table row -> 'Building master' | 'Non-building master' (filled when the Excel is read) */
+function isBuildingEif(eif) {
+  const row = tableData.find(r => String(r[1] || '').trim() === eif);
+  if (!row) return true;
+  const k = rowKind.get(row);
+  if (k === 'Non-building master') return false;
+  if (k === 'Building master') return true;
+  return !/non[\s-]*building/i.test(String(row[0] || '') + ' ' + String(row[13] || ''));
+}
+function markViewButtons() {
+  const eif = $('eifNo').value.trim();
+  const building = !eif || isBuildingEif(eif);
+  [['Ground', 'camGroundBtn'], ['Overview', 'camOverviewBtn'], ['Catch', 'camCatchBtn']].forEach(([v, id]) => {
+    $(id).classList.toggle('sel', currentView === v);
+    $(id).classList.toggle('na', v === 'Ground' && !building);
+  });
+}
+function selectView(v) {
+  if (!viewer) return;                                             /* 3D map not loaded: the preset already said so */
+  const eif = $('eifNo').value.trim();
+  if (v === 'Ground' && eif && !isBuildingEif(eif)) {
+    currentView = null; markViewButtons();
+    setStatus('Non-building EIF: no Ground photo is needed. Use Overview and Catchment. Screenshot will not draw a line for this view.');
+    return;
+  }
+  currentView = v; markViewButtons();
+}
+function viewLineInfo(v) {
+  const eif = $('eifNo').value.trim();
+  const cg = viewer.camera.positionCartographic;
+  const cam = { lat: Cesium.Math.toDegrees(cg.latitude), lng: Cesium.Math.toDegrees(cg.longitude), alt_m: cg.height,
+                heading_deg: Cesium.Math.toDegrees(viewer.camera.heading), pitch_deg: Cesium.Math.toDegrees(viewer.camera.pitch) };
+  return { eif, cam, view: v };
+}
+function addSightLine(info) {
+  if (!info.eif || !updateCurrent()) return false;
+  const r = (x, n) => Math.round(x * Math.pow(10, n)) / Math.pow(10, n);
+  const mPerLat = 110574, mPerLon = 111320 * Math.cos(currentLat * Math.PI / 180);
+  let sx = info.cam.lng, sy = info.cam.lat;                         /* start = camera, end = the EIF */
+  const dx = (sx - currentLon) * mPerLon, dy = (sy - currentLat) * mPerLat;
+  const d = Math.hypot(dx, dy);
+  if (d < MIN_LINE_M) {                                             /* too short: pull the start back along the viewing direction */
+    let ux, uy;
+    if (d > 0.5) { ux = dx / d; uy = dy / d; }
+    else { const h = info.cam.heading_deg * Math.PI / 180; ux = -Math.sin(h); uy = -Math.cos(h); }
+    sx = currentLon + ux * MIN_LINE_M / mPerLon; sy = currentLat + uy * MIN_LINE_M / mPerLat;
+  }
+  const coords = [[sx, sy], [currentLon, currentLat]];
+  coords.colorIdx = VIEW_COLOR[info.view];
+  coords.meta = {
+    EIF_ID: info.eif, View_Type: info.view, Timestamp: new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('Z', '+08:00'),
+    Camera_Coordinates: { lat: r(info.cam.lat, 7), lng: r(info.cam.lng, 7), alt_m: r(info.cam.alt_m, 2), heading_deg: r(info.cam.heading_deg, 1), pitch_deg: r(info.cam.pitch_deg, 1) }
+  };
+  drawLines = drawLines.filter(l => l.colorIdx !== coords.colorIdx);  /* retake = replace */
+  drawLines.push(coords);
+  /* capture lines first in the fixed order Ground, Overview, Catchment; any hand-drawn lines after them */
+  const key = l => (l.colorIdx !== undefined && l.colorIdx <= 2) ? l.colorIdx : 100;
+  drawLines = drawLines.map((l, i) => ({ l, i })).sort((a, b) => key(a.l) - key(b.l) || a.i - b.i).map(x => x.l);
+  drawDraft = [];
+  drawingsByEif.set(info.eif, drawLines);
+  try { refreshDraw(); } catch (e) { console.warn('Draw refresh failed', e); }
+  return Math.max(d, MIN_LINE_M);
+}
+{
+  const _l2g = linesToGraphics;
+  linesToGraphics = function () {      /* the JSON keeps its usual fields and gets the view, time and camera as extra attributes */
+    const g = _l2g();
+    g.forEach((gr, i) => { const m = drawLines[i] && drawLines[i].meta; if (m) gr.attributes = Object.assign({ length: gr.attributes.length }, m); });
+    return g;
+  };
+  const _shot = copyScreenshot;
+  copyScreenshot = async function () {
+    const was3d = currentTab === '3d' && !!viewer;
+    const info = (was3d && currentView) ? viewLineInfo(currentView) : null;   /* camera position at the moment of the click */
+    await _shot();
+    const msg = $('shotMsg').textContent;
+    if (!was3d || /^(Failed|Load 3D|N\/A)/.test(msg)) return;
+    if (!info) { setStatus('No sight line drawn: click Ground, Overview or Catchment before Screenshot' + ($('eifNo').value.trim() && !isBuildingEif($('eifNo').value.trim()) ? ' (non-building: Overview and Catchment only).' : '.')); return; }
+    try {
+      if (info.view === 'Catch') { const hs = await detectHillSide(); if (hs) hillInfo[info.eif] = hs; }
+      const len = addSightLine(info);
+      if (len) setStatus('Sight line drawn: ' + VIEW_LABEL[info.view] + ', camera to EIF ' + Math.round(len) + ' m (' + drawLines.filter(l => l.colorIdx !== undefined && l.colorIdx <= 2).length + ' of ' + (isBuildingEif(info.eif) ? 3 : 2) + '). Use Export JSON to save.');
+    } catch (e) { console.warn('Sight line failed', e); }
+  };
+  const _updateEif = updateEif;
+  updateEif = function () {
+    const prev = $('eifNo').value.trim();
+    _updateEif();
+    const now = $('eifNo').value.trim();
+    if (now !== prev) {
+      currentView = null;                                           /* a new EIF starts without a chosen view */
+      try {
+        psSlots.forEach(sl => { sl.img = null; });                  /* and with an empty Photo Sheet */
+        $('psNoStreet').checked = !isBuildingEif(now);              /* non-building: no Ground photo */
+        if ($('psNoStreet').onchange) $('psNoStreet').onchange();
+        $('groundUsageInput').value = suggestGroundUsage(now);
+        psRender();
+      } catch (e) { console.warn('Photo Sheet reset failed', e); }
+    }
+    markViewButtons();
+  };
+}
+
+/* ===== Callouts on the exported photos: Subject facility, Natural hillside, Ground floor usage =====
+   Drawn as pictures (white box, black outline, pointed tip) and placed so the tip lands on the target:
+   - Subject facility (every photo): tip at the centre of the photo.
+   - Natural hillside (Catchment photo): tip at Z11 when the higher ground is on the left of the camera view, AJ11 when on the right
+     (same position inside the block of the photo if the photo is not the third slot).
+   - Ground floor usage (Ground photo, buildings only): tip at G19, text from the "Ground floor usage" box of the Photo Sheet tab. */
+const hillInfo = {};              /* EIF -> 'left' | 'right': side of the camera view where the ground is higher (found at the Catchment screenshot) */
+const HILL_RADII_M = [80, 140];   /* rings used to find the higher ground */
+async function detectHillSide() {
+  try {
+    const pts = [];
+    const dLat = r => r / 110574, dLon = r => r / (111320 * Math.cos(Cesium.Math.toRadians(currentLat)));
+    for (let k = 0; k < 24; k++) {
+      const a = k * Math.PI / 12;
+      HILL_RADII_M.forEach(r => pts.push(Cesium.Cartographic.fromDegrees(currentLon + dLon(r) * Math.sin(a), currentLat + dLat(r) * Math.cos(a))));
+    }
+    const res = await viewer.scene.sampleHeightMostDetailed(pts);
+    const n = HILL_RADII_M.length;
+    let best = -1, bestH = -Infinity;
+    for (let k = 0; k < 24; k++) {
+      let s = 0, c = 0;
+      for (let j = 0; j < n; j++) { const h = res[k * n + j].height; if (isFinite(h)) { s += h; c++; } }
+      if (c && s / c > bestH) { bestH = s / c; best = k; }
+    }
+    if (best < 0) return null;
+    const heading = Cesium.Math.toDegrees(viewer.camera.heading);
+    const rel = ((best * 15 - heading + 540) % 360) - 180;      /* negative = left of the viewing direction */
+    return rel < 0 ? 'left' : 'right';
+  } catch (e) { console.warn('Hill side not detected', e); return null; }
+}
+/* Ground floor usage text, suggested from the usage columns (Car Park, Lobby, Other); the user can edit it */
+function suggestGroundUsage(eif) {
+  const row = tableData.find(r => String(r[1] || '').trim() === eif);
+  if (!row) return '';
+  const num = i => { const v = parseFloat(row[i]); return isNaN(v) ? 0 : v; };
+  if (num(29) + num(30) > 0) return 'Car Park';
+  if (num(27) + num(28) > 0) return 'Lobby';
+  if (num(31) + num(32) > 0 && String(row[33] || '').trim()) return String(row[33]).trim();
+  if (String(row[26] || '').trim()) return String(row[26]).trim();
+  return '';
+}
+const psViewOfSlot = i => ($('psNoStreet').checked ? ['Overview', 'Catch'] : ['Ground', 'Overview', 'Catch'])[i];
+function psSlotForView(v) {                                  /* a screenshot goes to the slot of the view the user clicked */
+  if (!v) return undefined;                                  /* no view chosen: next empty slot, as before */
+  const i = ($('psNoStreet').checked ? ['Overview', 'Catch'] : ['Ground', 'Overview', 'Catch']).indexOf(v);
+  return i >= 0 ? i : undefined;
+}
+/* lines: text lines; tip: [x, y] (or a function of the box width and height) = where the pointed tip is, from the top-left corner of the box */
+function makeCallout(lines, tip, align) {
+  const S = 2, font = '14px Calibri, Arial, sans-serif', lh = 18, pad = 10, half = 14, margin = 4;
+  const mctx = document.createElement('canvas').getContext('2d');
+  mctx.font = font;
+  const tw = Math.max.apply(null, lines.map(l => mctx.measureText(l).width));
+  const bw = Math.ceil(tw + 2 * pad), bh = lines.length * lh + 2 * pad;
+  const tipXY = typeof tip === 'function' ? tip(bw, bh) : tip;
+  const tipX = tipXY[0], tipY = tipXY[1];
+  const minX = Math.min(0, tipX) - margin, minY = Math.min(0, tipY) - margin;
+  const maxX = Math.max(bw, tipX) + margin, maxY = Math.max(bh, tipY) + margin;
+  const cw = Math.ceil(maxX - minX), ch = Math.ceil(maxY - minY);
+  const cv = document.createElement('canvas');
+  cv.width = cw * S; cv.height = ch * S;
+  const ctx = cv.getContext('2d');
+  ctx.scale(S, S); ctx.translate(-minX, -minY);
+  const dyOut = tipY < 0 ? -tipY : (tipY > bh ? tipY - bh : 0);
+  const edge = dyOut > 0 ? (tipY < 0 ? 'top' : 'bottom') : (tipX < 0 ? 'left' : 'right');   /* the tail leaves the top / bottom edge when the tip is above / below the box */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const bx = clamp(tipX, 20, bw - 20), by = clamp(tipY, 18, bh - 18);
+  const pts = [[0, 0]];
+  if (edge === 'top') pts.push([bx - half, 0], [tipX, tipY], [bx + half, 0]);
+  pts.push([bw, 0]);
+  if (edge === 'right') pts.push([bw, by - half], [tipX, tipY], [bw, by + half]);
+  pts.push([bw, bh]);
+  if (edge === 'bottom') pts.push([bx + half, bh], [tipX, tipY], [bx - half, bh]);
+  pts.push([0, bh]);
+  if (edge === 'left') pts.push([0, by + half], [tipX, tipY], [0, by - half]);
+  ctx.beginPath();
+  pts.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#000000'; ctx.lineJoin = 'miter'; ctx.stroke();
+  ctx.fillStyle = '#000000'; ctx.font = font; ctx.textBaseline = 'top';
+  ctx.textAlign = align === 'left' ? 'left' : 'center';
+  lines.forEach((l, i) => ctx.fillText(l, align === 'left' ? pad : bw / 2, pad + i * lh));
+  return { dataUrl: cv.toDataURL('image/png'), w: cw, h: ch, tipInX: tipX - minX, tipInY: tipY - minY };
+}
+/* The callouts of one photo slot. anchor: { c: true } = photo centre, or { col, row } = centre of that cell (col counted from the start of the
+   block, 0 = A; row is the sheet row, 1 = first row). Used by both the Excel and the PDF export. */
+function psCalloutSpecs(i, eif) {
+  const vt = psViewOfSlot(i), lay = PS_SLOT_LAYOUT[i], specs = [];
+  if (!vt) return specs;
+  const side = vt === 'Catch' ? (hillInfo[eif] || 'left') : 'left';          /* side of the view where the hill is */
+  const toLeft = vt === 'Catch' && side === 'right';                           /* hill on the right: Subject box goes to the upper left */
+  specs.push({ co: makeCallout(['Subject facility'], (bw, bh) => toLeft ? [bw + 40, bh + 30] : [-40, bh + 30], 'center'), anchor: { c: true } });
+  if (vt === 'Catch') specs.push({ co: makeCallout(['Natural hillside'], (bw) => side === 'left' ? [30, -45] : [bw - 30, -45], 'center'), anchor: { col: side === 'left' ? 5 : 15, row: lay.photoRow + 2 } });
+  if (vt === 'Ground') specs.push({ co: makeCallout(['Ground floor usage:', ($('groundUsageInput').value || '').trim() || '(to be filled)'], [30, -28], 'left'), anchor: { col: 6, row: lay.photoRow + 10 } });
+  return specs;
+}
+
+/* ===== One Export button: JSON, Excel and PDF together ===== */
+async function exportAll() {
+  const eif = $('eifNo').value.trim();
+  if (!eif) { setStatus('Select an EIF first.'); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   /* commit a field still being edited */
+  const done = [], skipped = [];
+  /* JSON first: choosing the folder needs a fresh click */
+  if (drawLines.length) { try { await exportLinesJson(); done.push('JSON'); } catch (e) { console.error(e); skipped.push('JSON failed'); } }
+  else skipped.push('JSON (no sight lines drawn)');
+  try { if (await psBuildXlsx()) done.push('Excel'); else skipped.push('Excel'); } catch (e) { console.error(e); skipped.push('Excel failed: ' + (e.message || e)); }
+  try { if (psBuildPdf()) done.push('PDF'); else skipped.push('PDF'); } catch (e) { console.error(e); skipped.push('PDF failed: ' + (e.message || e)); }
+  setStatus('Export ' + eif + ': ' + (done.join(' + ') || 'nothing') + ' saved' + (skipped.length ? '; not saved: ' + skipped.join(', ') : '') + '.');
+}
+
 /* ===== Tab switching ===== */
 function updateIframes() {
   updateGoogle();
@@ -1486,6 +1726,8 @@ async function loadExcelFiles(files) {
   }
   picFilterValue = '';
   tableData = good.flatMap(r => r.table);
+  rowKind = new WeakMap();
+  good.forEach(r => r.table.forEach(row => rowKind.set(row, r.kind)));
   excelInUse = good.map(r => ({ fileName: r.fileName, sheetName: r.sheetName, kind: r.kind }));
   buildEifList();
   if (good.length > 1) entries.push({ lines: ['Total: ' + eifList.length + ' EIF from ' + good.length + ' files.'] });
@@ -1788,7 +2030,7 @@ async function copyScreenshot() {
     /* Experimental Photo Sheet: 3D screenshots also fill the next empty photo slot (isolated, never blocks the copy) */
     if (currentTab === '3d') {
       try {
-        const slot = await psAddBlob(blob);
+        const slot = await psAddBlob(blob, psSlotForView(currentView));
         if (slot >= 0) msg.textContent = (copied ? 'Copied' : 'Not copied') + ' + slot ' + (slot + 1);
       } catch (e) { console.warn('Photo Sheet add failed', e); }
     }
@@ -1916,7 +2158,7 @@ function psSwap(a, b) {
 
 /* Build the 2-page PDF (Sheet 2 of 3 and Sheet 3 of 3) */
 function psBuildPdf() {
-  if (!window.jspdf || !window.jspdf.jsPDF) { setStatus('Photo Sheet: jsPDF library not loaded (needs internet).'); return; }
+  if (!window.jspdf || !window.jspdf.jsPDF) { setStatus('Photo Sheet: jsPDF library not loaded (needs internet).'); return false; }
   const eif = $('eifNo').value.trim();
   const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const s = PS_SCALE;
@@ -1951,6 +2193,13 @@ function psBuildPdf() {
         let h = PS_PHOTO_H * s, w = h * slot.img.w / slot.img.h;
         if (w > PS_BLOCK_W * s) { w = PS_BLOCK_W * s; h = w * slot.img.h / slot.img.w; }
         doc.addImage(slot.img.dataUrl, 'JPEG', colX(10) - w / 2, rowTop(lay.photoRow), w, h);
+        /* callouts, scaled like the photo (the Excel photo is 8 cm = 302 px high) */
+        const kk = (PS_PHOTO_H * s) / Math.round(8 / 2.54 * 96);
+        psCalloutSpecs(i, eif).forEach(sp => {
+          const ax = sp.anchor.c ? colX(10) : colX(sp.anchor.col + 0.5);
+          const ay = sp.anchor.c ? rowTop(lay.photoRow) + h / 2 : rowTop(sp.anchor.row) + PS_ROWH(sp.anchor.row) * s / 2;
+          doc.addImage(sp.co.dataUrl, 'PNG', ax - sp.co.tipInX * kk, ay - sp.co.tipInY * kk, sp.co.w * kk, sp.co.h * kk);
+        });
       } else if (page === 1) {
         text('(NIL)', colX(8), baseline(lay.photoRow + 2), 16, true);                 /* AC30 in the template */
       }
@@ -1959,10 +2208,92 @@ function psBuildPdf() {
   const name = (eif ? eif.replace(/[\/\\:*?"<>|]/g, '_') : 'EIF_Photos') + '.pdf';
   doc.save(name);
   setStatus('Photo Sheet PDF saved as ' + name + '.');
+  return true;
+}
+
+/* ===== Photo Sheet as Excel (same layout as the PDF above) =====
+   Two blocks side by side on one sheet: columns A-T = Sheet 2 of 3, columns U-AN = Sheet 3 of 3, rows 1-42 each.
+   Photos: 8 cm high, aspect locked, centred on the left edge of column K of the block, top at row 9 / row 28 (VBA FormatEIFPhotos).
+   Sizes you may edit: XL_COL_SHOWN = column width as Excel displays it, XL_ROW_H = row height in points. */
+const XL_COL_SHOWN = 4.3, XL_ROW_H = 16;
+const XL_COL_W = XL_COL_SHOWN + 5 / 7;          /* the file stores the width plus 5 pixels of padding, so Excel displays XL_COL_SHOWN */
+function psFileBase() { return (($('eifNo').value.trim()) || 'EIF_Photos').replace(/[\/\\:*?"<>|]/g, '_'); }
+function psSaveBlob(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function psBuildXlsx() {
+  if (!window.ExcelJS) { setStatus('Photo Sheet: ExcelJS library not loaded (needs internet).'); return false; }
+  const eif = $('eifNo').value.trim();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(psFileBase().replace(/[\[\]]/g, '_').slice(0, 31));
+  try { ws.properties.defaultRowHeight = XL_ROW_H; ws.properties.defaultColWidth = XL_COL_W; } catch (e) { /* optional */ }
+  for (let c = 1; c <= 40; c++) ws.getColumn(c).width = XL_COL_W;
+  for (let r = 1; r <= 42; r++) ws.getRow(r).height = XL_ROW_H;
+  const put = (r, c, v, size, bold, align) => {
+    const cell = ws.getCell(r, c);
+    cell.value = v; cell.font = { name: 'Times New Roman', size, bold: !!bold };
+    cell.alignment = { horizontal: align || 'left', vertical: 'bottom' };
+  };
+  const thin = { style: 'thin' };
+  const box = (r1, c1, r2, c2) => {
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+      const b = {};
+      if (r === r1) b.top = thin;
+      if (r === r2) b.bottom = thin;
+      if (c === c1) b.left = thin;
+      if (c === c2) b.right = thin;
+      if (b.top || b.bottom || b.left || b.right) { const cell = ws.getCell(r, c); cell.border = Object.assign({}, cell.border || {}, b); }
+    }
+  };
+  const colPx = Math.round(XL_COL_W * 7), photoH = Math.round(8 / 2.54 * 96);
+  for (let page = 0; page < 2; page++) {
+    const off = page * 20;
+    ws.mergeCells(1, off + 1, 1, off + 20); ws.mergeCells(2, off + 1, 2, off + 20);
+    put(1, off + 1, 'Existing Important Facility (EIF) Inspection Record Form', 14, true, 'center');
+    put(2, off + 1, '(for Building) - Sheet ' + (page + 2) + ' of 3', 11, true, 'center');
+    box(1, off + 1, 2, off + 20); box(3, off + 1, 42, off + 20);
+    if (eif) put(3, off + 20, eif, 12, true, 'right');
+    put(4, off + 1, page ? "Cont' 16.PHOTOGRAPHS" : '16.PHOTOGRAPHS', 12, true);
+    if (!page) put(4, off + 7, '(The information is validated using the latest available digital aerial photographs.)', 10, false);
+    PS_SLOT_LAYOUT.forEach((lay, i) => {
+      if (lay.page !== page) return;
+      const slot = psSlots[i], m = slot.meta, r = lay.fieldRow;
+      put(r, off + 1, 'Ref. No. :', 10); put(r, off + 3, m.ref, 10);
+      put(r, off + 5, 'Remark:', 10);    put(r, off + 7, m.remark, 10);
+      put(r, off + 12, 'Source:', 10);   put(r, off + 14, m.source, 10);
+      put(r, off + 17, 'Date:', 10);     put(r, off + 18, m.date, 10);
+      if (slot.img) {
+        let h = photoH, w = h * slot.img.w / slot.img.h;
+        if (w > 20 * colPx) { w = 20 * colPx; h = w * slot.img.h / slot.img.w; }
+        const id = wb.addImage({ base64: slot.img.dataUrl, extension: 'jpeg' });
+        ws.addImage(id, { tl: { col: off + 10 - (w / 2) / colPx, row: lay.photoRow - 1 }, ext: { width: w, height: h }, editAs: 'oneCell' });
+        const rowPx = XL_ROW_H * 96 / 72;
+        psCalloutSpecs(i, eif).forEach(sp => {                      /* callout pictures: their tip lands on the target */
+          const ax = sp.anchor.c ? (off + 10) * colPx : (off + sp.anchor.col + 0.5) * colPx;
+          const ay = sp.anchor.c ? (lay.photoRow - 1) * rowPx + h / 2 : (sp.anchor.row - 0.5) * rowPx;
+          const cid = wb.addImage({ base64: sp.co.dataUrl, extension: 'png' });
+          ws.addImage(cid, { tl: { col: Math.max(0, ax - sp.co.tipInX) / colPx, row: Math.max(0, ay - sp.co.tipInY) / rowPx }, ext: { width: sp.co.w, height: sp.co.h }, editAs: 'oneCell' });
+        });
+      } else if (page === 1) {
+        put(lay.photoRow + 2, off + 9, '(NIL)', 16, true);                       /* AC30 in the template */
+      }
+    });
+  }
+  /* Printing: A4 portrait, side margins chosen so exactly columns A-T fit one page width (the second block prints on page 2) */
+  try {
+    ws.pageSetup = { paperSize: 9, orientation: 'portrait', scale: 100, horizontalCentered: true, printArea: 'A1:AN42' };
+    ws.pageSetup.margins = { left: 0.37, right: 0.37, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };
+  } catch (e) { /* print setup is optional */ }
+  const buf = await wb.xlsx.writeBuffer();
+  const name = psFileBase() + '.xlsx';
+  psSaveBlob(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  setStatus('Photo Sheet Excel saved as ' + name + '.');
+  return true;
 }
 
 function psInit() {
-  $('psPdfBtn').onclick = () => { try { psBuildPdf(); } catch (e) { console.error(e); setStatus('Photo Sheet PDF failed: ' + (e.message || e)); } };
   $('psPasteBtn').onclick = () => psPasteClipboard();
   $('psClearAllBtn').onclick = () => { psSlots.forEach(sl => { sl.img = null; }); psRender(); setStatus('Photo Sheet cleared.'); };
   $('psNoStreet').onchange = () => {
@@ -2001,7 +2332,7 @@ $('picFilterPanel').onchange = onPicFilterPanelChange;
 try { if (localStorage.getItem('sightGuideOpen') === '0') $('guide').open = false; } catch (e) { /* storage unavailable */ }
 $('guide').addEventListener('toggle', () => { try { localStorage.setItem('sightGuideOpen', $('guide').open ? '1' : '0'); } catch (e) { /* storage unavailable */ } });
 $('excelFile').onchange = (e) => { const files = Array.from(e.target.files); if (files.length) loadExcelFiles(files); };
-$('exportJsonBtn').onclick = exportLinesJson;
+$('exportAllBtn').onclick = exportAll;
 $('importJsonBtn').onclick = () => $('importJsonFile').click();
 $('jsonFolderBtn').onclick = async () => {
   const res = await choosePhotoFolder();
@@ -2021,9 +2352,9 @@ $('exportXlsxBtn2').onclick = exportTableXlsx;
 $('autoCalcBtn').onclick = autoCalcTotal;
 $('load3dBtn').onclick = () => { $('load3dBtn').classList.remove('needs-load'); load3dMap(); };   /* highlight goes away after the first click */
 $('centerMarkBtn').onclick = () => $('centerMark').classList.toggle('off');
-$('camGroundBtn').onclick = () => cameraPreset('ground');
-$('camOverviewBtn').onclick = () => cameraPreset('overview');
-$('camCatchBtn').onclick = () => cameraPreset('catch');
+$('camGroundBtn').onclick = () => { cameraPreset('ground'); selectView('Ground'); };
+$('camOverviewBtn').onclick = () => { cameraPreset('overview'); selectView('Overview'); };
+$('camCatchBtn').onclick = () => { cameraPreset('catch'); selectView('Catch'); };
 document.querySelectorAll('.tabBtn').forEach(btn => btn.onclick = () => switchTab(btn.dataset.tab));
 
 /* ===== Init ===== */

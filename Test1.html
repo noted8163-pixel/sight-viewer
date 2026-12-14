@@ -2204,7 +2204,7 @@ async function pdfAddCallouts(bytes, list) {
     const R = [Math.min(g.x1, g.T[0]) - m, Math.min(g.y1, g.T[1]) - m, Math.max(g.x2, g.T[0]) + m, Math.max(g.y2, g.T[1]) + m];
     const RD = [g.x1 - R[0], g.y1 - R[1], R[2] - g.x2, R[3] - g.y2];
     /* appearance: white box with black border, the arrow line, and the text (what every viewer shows before editing) */
-    const ops = ['q', '1 1 1 rg 0 0 0 RG 0.75 w', f(g.x1) + ' ' + f(g.y1) + ' ' + f(c.w) + ' ' + f(c.h) + ' re B',
+    const ops = ['q', '1 1 1 rg 1 0 0 RG 0.75 w', f(g.x1) + ' ' + f(g.y1) + ' ' + f(c.w) + ' ' + f(c.h) + ' re B',
       f(g.E[0]) + ' ' + f(g.E[1]) + ' m ' + f(g.T[0]) + ' ' + f(g.T[1]) + ' l S',
       f(g.W1[0]) + ' ' + f(g.W1[1]) + ' m ' + f(g.T[0]) + ' ' + f(g.T[1]) + ' l ' + f(g.W2[0]) + ' ' + f(g.W2[1]) + ' l S',
       'BT 0 0 0 rg /Helv ' + CO_FONT + ' Tf'];
@@ -2220,7 +2220,7 @@ async function pdfAddCallouts(bytes, list) {
       Contents: PDFHexString.fromText(c.lines.join('\r')), RC: PDFHexString.fromText(rc),
       DA: PDFString.of('0 0 0 rg /Helv ' + CO_FONT + ' Tf'),
       DS: PDFString.of('font: Helvetica,sans-serif ' + CO_FONT + '.0pt; text-align:left; color:#000000'),
-      C: [1, 1, 1], IC: [1, 1, 1], BS: { Type: 'Border', W: 0.75, S: 'S' }, Q: 0, F: 4,
+      C: [1, 0, 0], IC: [1, 1, 1], BS: { Type: 'Border', W: 0.75, S: 'S' }, Q: 0, F: 4,
       T: PDFHexString.fromText('Sight'), Subj: PDFHexString.fromText('Callout'), NM: PDFString.of('sight-callout-' + now.getTime() + '-' + k),
       M: PDFString.of(pdfDate), CreationDate: PDFString.of(pdfDate),
       AP: { N: ap }, P: page.ref
@@ -2235,7 +2235,7 @@ function pdfDrawCallouts(doc, list) {
   list.forEach(c => {
     doc.setPage(c.page + 1);
     const g = coGeom(c, H), Y = y => H - y;
-    doc.setFillColor(255, 255, 255); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.75);
+    doc.setFillColor(255, 255, 255); doc.setDrawColor(255, 0, 0); doc.setLineWidth(0.75);
     doc.rect(c.bx, c.by, c.w, c.h, 'FD');
     doc.line(g.E[0], Y(g.E[1]), g.T[0], Y(g.T[1]));
     doc.line(g.W1[0], Y(g.W1[1]), g.T[0], Y(g.T[1])); doc.line(g.W2[0], Y(g.W2[1]), g.T[0], Y(g.T[1]));
@@ -2326,16 +2326,18 @@ async function psBuildPdf() {
    Callouts are real Excel shapes (Line Callout: box + arrow line, like the PDF) added to the file after ExcelJS has written it (needs the JSZip script).
    Row 44 holds the Ground floor usage text; the Ground callout is linked to that cell, so editing the cell edits the callout.
    Sizes you may edit:
-   XL_COL_W, XL_ROW_H = the values written into the file, for every column and row of the sheet. On your Excel, 6 and 32 display as
-     about 4.23 and 15.4 (found by testing), so keep these two as the "set" values.
-   XL_COL_SHOWN, XL_ROW_SHOWN = what Excel then displays. They are used only to place the photos and the callouts, so change them
-     if the photos or callout tips land off their cells. */
-const XL_COL_W = 6, XL_ROW_H = 32;
-const XL_COL_SHOWN = 4.23, XL_ROW_SHOWN = 15.4;
+   XL_COL_SHOWN, XL_ROW_SHOWN = what Excel should display: column width 4.5, row height 15.8.
+   XL_COL_W, XL_ROW_H = the values written into the file for every column and row. On your Excel, 6 and 32 displayed 4.23 and 15.4
+     (found by testing), so the written values are scaled from that. If Excel shows other numbers, change these two. The photos and the
+     callouts are placed with the SHOWN values. */
+const XL_COL_SHOWN = 4.5, XL_ROW_SHOWN = 15.8;                  /* what Excel should display (column width 72 px, row height 32 px on your screen) */
+const XL_COL_W = Math.round(6 * XL_COL_SHOWN / 4.23 * 100) / 100;     /* written into the file: scaled from your test, 6 displayed 4.23 ... */
+const XL_ROW_H = Math.round(32 * XL_ROW_SHOWN / 15.4 * 100) / 100;    /* ... and 32 displayed 15.4. If Excel shows other numbers, change these two. */
 const XL_ROWS = 60, XL_COLS = 60;               /* rows / columns given the size explicitly (the sheet default covers the rest) */
-const XL_K = 1.41;                              /* Excel pixels per template point (callout sizes and offsets) */
+const XL_K = xlColPxFor(XL_COL_SHOWN) / PT.colPitch;   /* Excel pixels per template point (callout sizes and offsets) */
 const XL_USAGE_CELL = 'F44';                    /* where the user writes the ground floor usage */
-const xlColPx = Math.round(XL_COL_SHOWN * 7) + 5;  /* displayed column width in pixels (Calibri 11: 7 px per character + 5 px padding) */
+function xlColPxFor(w) { return Math.round(w * 7) + 5; }
+const xlColPx = xlColPxFor(XL_COL_SHOWN);          /* displayed column width in pixels (Calibri 11: 7 px per character + 5 px padding) */
 const xlRowPx = r => XL_ROW_SHOWN * 96 / 72;       /* displayed row height in pixels; every row is the same height */
 const xlRowTopPx = r => { let y = 0; for (let k = 1; k < r; k++) y += xlRowPx(k); return y; };
 function xmlEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -2374,7 +2376,7 @@ function xlShapeXml(sp, id, x, y, w, h, tx, ty, colPx, sheetName) {
     '<xdr:sp macro="" textlink="' + xmlEsc(link) + '"><xdr:nvSpPr><xdr:cNvPr id="' + id + '" name="Callout ' + id + '"/><xdr:cNvSpPr/></xdr:nvSpPr>' +
     '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/></a:xfrm>' +
     '<a:prstGeom prst="borderCallout1"><a:avLst><a:gd name="adj1" fmla="val ' + adj1 + '"/><a:gd name="adj2" fmla="val ' + adj2 + '"/><a:gd name="adj3" fmla="val ' + adj3 + '"/><a:gd name="adj4" fmla="val ' + adj4 + '"/></a:avLst></a:prstGeom>' +
-    '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:tailEnd type="arrow" w="lg" len="lg"/></a:ln></xdr:spPr>' +
+    '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:tailEnd type="arrow" w="lg" len="lg"/></a:ln></xdr:spPr>' +
     '<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="ctr"/><a:lstStyle/>' + paras + '</xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>';
 }
 /* Page break after column T (block 1 = A-T on page 1, block 2 = U-AN on page 2). ExcelJS cannot write column breaks, so it is added to the sheet XML. */
@@ -2468,9 +2470,10 @@ async function psBuildXlsx() {
   ws.getCell(44, 6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
   try {
     /* Page 1 = A1:T42, Page 2 = U1:AN42: one print area, with a page break after column T added to the file below (needs JSZip).
-       The side margins also fit exactly 20 columns on a page, so the break falls after column T even without it. */
-    ws.pageSetup = { paperSize: 9, orientation: 'portrait', scale: 100, horizontalCentered: true, printArea: 'A1:AN42' };
-    ws.pageSetup.margins = { left: 0.37, right: 0.37, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };
+       Scale 91% is what your template prints at (its 20 columns of 4.5 come out 501 pt wide in the PDF); with the 0.25 in side margins 20 columns
+       always fit one page width (otherwise Excel prints 4 pages). */
+    ws.pageSetup = { paperSize: 9, orientation: 'portrait', scale: 91, horizontalCentered: true, printArea: 'A1:AN42' };
+    ws.pageSetup.margins = { left: 0.25, right: 0.25, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };
   } catch (e) { /* print setup is optional */ }
   let buf = await wb.xlsx.writeBuffer();
   let note = '';

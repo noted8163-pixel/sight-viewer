@@ -169,6 +169,12 @@ end of option B (delete this line too) */
 /* Centre mark: four arrows pointing at the middle of the 3D view. A page layer, so the Screenshot (canvas only) never contains it. */
 #centerMark { position:absolute; left:50%; top:50%; width:120px; height:120px; transform:translate(-50%,-50%); pointer-events:none; display:none; z-index:5; opacity:.5; }
 #cesiumContainer.active ~ #centerMark:not(.off) { display:block; }
+/* Ground floor usage box under the Export button: yellow while it is empty, so the user knows it has to be filled */
+#groundUsageBox { margin-top:4px; padding:3px 4px; border:1px solid #555; border-radius:3px; }
+#groundUsageBox label { margin-top:0; font-size:10px; color:#ccc; }
+#groundUsageBox.need { border-color:#ffeb3b; background:#2a2600; }
+#groundUsageBox.need label { color:#ffeb3b; font-weight:bold; }
+#groundUsageBox.na { display:none; }
 </style>
 </head>
 <body>
@@ -247,6 +253,10 @@ end of option B (delete this line too) */
       <button type="button" id="importJsonBtn">Import JSON</button>
     </div>
     <input id="importJsonFile" type="file" accept=".json,application/json" hidden>
+    <div id="groundUsageBox" title="Printed in the Ground floor usage callout of the Photo Sheet (Excel and PDF). Suggested from the usage columns - please check it.">
+      <label for="groundUsageInput">Ground floor usage - type it before Export (buildings):</label>
+      <input id="groundUsageInput" type="text" placeholder="e.g. Car Park, Lobby, Prison" autocomplete="off">
+    </div>
     <button type="button" id="jsonFolderBtn" hidden style="margin-top:3px;" title="Choose the photolocation folder that stores the drawing JSON files">Choose JSON folder (photolocation)</button>
     <hr>
     <div id="status"></div>
@@ -295,8 +305,7 @@ end of option B (delete this line too) */
           <label title="No street view photo: slot 1 = Overview, slot 2 = Catchment"><input type="checkbox" id="psNoStreet"> No street view</label>
           <button id="psPasteBtn" title="Paste image from clipboard into the next empty slot">Paste</button>
           <button id="psClearAllBtn">Clear all</button>
-<label title="Text of the Ground floor usage callout in the exported photo sheet (suggested from the usage columns)">Ground usage <input id="groundUsageInput" type="text" placeholder="e.g. Car Park" style="width:110px;height:20px;font-size:11px;"></label>
-        </div>
+</div>
         <div id="psSlots"></div>
         <input id="psUploadInput" type="file" accept="image/*" hidden>
       </div>
@@ -1307,9 +1316,16 @@ function isBuildingEif(eif) {
   if (k === 'Building master') return true;
   return !/non[\s-]*building/i.test(String(row[0] || '') + ' ' + String(row[13] || ''));
 }
+function markUsageBox() {                      /* the usage box matters for buildings only; it is yellow while empty */
+  const eif = $('eifNo').value.trim();
+  const building = !eif || isBuildingEif(eif);
+  $('groundUsageBox').classList.toggle('na', !building);
+  $('groundUsageBox').classList.toggle('need', !!eif && building && !$('groundUsageInput').value.trim());
+}
 function markViewButtons() {
   const eif = $('eifNo').value.trim();
   const building = !eif || isBuildingEif(eif);
+  markUsageBox();
   [['Ground', 'camGroundBtn'], ['Overview', 'camOverviewBtn'], ['Catch', 'camCatchBtn']].forEach(([v, id]) => {
     $(id).classList.toggle('sel', currentView === v);
     $(id).classList.toggle('na', v === 'Ground' && !building);
@@ -1377,7 +1393,6 @@ function addSightLine(info) {
     if (!was3d || /^(Failed|Load 3D|N\/A)/.test(msg)) return;
     if (!info) { setStatus('No sight line drawn: click Ground, Overview or Catchment before Screenshot' + ($('eifNo').value.trim() && !isBuildingEif($('eifNo').value.trim()) ? ' (non-building: Overview and Catchment only).' : '.')); return; }
     try {
-      if (info.view === 'Catch') { const hs = await detectHillSide(); if (hs) hillInfo[info.eif] = hs; }
       const len = addSightLine(info);
       if (len) setStatus('Sight line drawn: ' + VIEW_LABEL[info.view] + ', camera to EIF ' + Math.round(len) + ' m (' + drawLines.filter(l => l.colorIdx !== undefined && l.colorIdx <= 2).length + ' of ' + (isBuildingEif(info.eif) ? 3 : 2) + '). Use Export JSON to save.');
     } catch (e) { console.warn('Sight line failed', e); }
@@ -1402,37 +1417,11 @@ function addSightLine(info) {
 }
 
 /* ===== Callouts: Subject facility, Natural hillside, Ground floor usage =====
-   Geometry copied from the template PDF (pages 2-3): Office "wedge rectangle callout" boxes, white fill, black outline, text 11 pt,
-   left aligned, vertically centred. Sizes and offsets below are in template points (1/72 inch of the PDF page).
+   One style in the PDF and the Excel: a white box with a black outline, text 10 pt (Helvetica in the PDF, Arial in the Excel) left aligned and
+   vertically centred, and an arrow line from the box to the tip. Sizes and offsets below are in template points (1/72 inch of the PDF page).
    - Subject facility (every photo): tip at the centre of the photo.
-   - Natural hillside (Catchment photo): tip at Z11 when the higher ground is on the left of the camera view, AJ11 when on the right
-     (same position inside the block of the photo if the photo is not the third slot).
+   - Natural hillside (Catchment photo): tip at AG11 (same position inside the block of the photo if the photo is not the third slot).
    - Ground floor usage (Ground photo, buildings only): tip at G19, text from the "Ground usage" box of the Photo Sheet tab. */
-const hillInfo = {};              /* EIF -> 'left' | 'right': side of the camera view where the ground is higher (found at the Catchment screenshot) */
-const HILL_RADII_M = [80, 140];   /* rings used to find the higher ground */
-const HILL_DEFAULT = 'right';     /* used when the hill side could not be found */
-async function detectHillSide() {
-  try {
-    const pts = [];
-    const dLat = r => r / 110574, dLon = r => r / (111320 * Math.cos(Cesium.Math.toRadians(currentLat)));
-    for (let k = 0; k < 24; k++) {
-      const a = k * Math.PI / 12;
-      HILL_RADII_M.forEach(r => pts.push(Cesium.Cartographic.fromDegrees(currentLon + dLon(r) * Math.sin(a), currentLat + dLat(r) * Math.cos(a))));
-    }
-    const res = await viewer.scene.sampleHeightMostDetailed(pts);
-    const n = HILL_RADII_M.length;
-    let best = -1, bestH = -Infinity;
-    for (let k = 0; k < 24; k++) {
-      let s = 0, c = 0;
-      for (let j = 0; j < n; j++) { const h = res[k * n + j].height; if (isFinite(h)) { s += h; c++; } }
-      if (c && s / c > bestH) { bestH = s / c; best = k; }
-    }
-    if (best < 0) return null;
-    const heading = Cesium.Math.toDegrees(viewer.camera.heading);
-    const rel = ((best * 15 - heading + 540) % 360) - 180;      /* negative = left of the viewing direction */
-    return rel < 0 ? 'left' : 'right';
-  } catch (e) { console.warn('Hill side not detected', e); return null; }
-}
 /* Ground floor usage text, suggested from the usage columns (Car Park, Lobby, Other); the user can edit it */
 function suggestGroundUsage(eif) {
   const row = tableData.find(r => String(r[1] || '').trim() === eif);
@@ -1453,36 +1442,19 @@ function psSlotForView(v) {                                  /* a screenshot goe
 /* The callouts of one photo slot.
    tip: { c: true } = photo centre, or { col, row } = centre of that cell (col counted from the start of the block, 0 = A; row = sheet row).
    dx, dy: from the tip to the top-left corner of the box, in template points. */
+const HILL_TIP_COL = 12;          /* Natural hillside tip: column AG (0 = first column of the block, i.e. A or U; AG is 12 columns further), row 11 (photo top row + 2) */
 function psCalloutSpecs(i, eif) {
   const vt = psViewOfSlot(i), lay = PS_SLOT_LAYOUT[i], specs = [];
   if (!vt) return specs;
-  const side = vt === 'Catch' ? (hillInfo[eif] || HILL_DEFAULT) : 'right';    /* side of the view where the hill is */
-  const toLeft = vt === 'Catch' && side === 'right';                          /* hill on the right: Subject box goes to the upper left */
+  const toLeft = vt === 'Catch';                                              /* the hillside tip is on the right, so the Subject box goes to the upper left */
   specs.push({ lines: ['Subject facility'], w: 93.6, h: 24.4, tip: { c: true }, dx: toLeft ? -(45 + 93.6) : 45, dy: -(32 + 24.4) });
-  if (vt === 'Catch') specs.push({ lines: ['Natural hillside'], w: 93.6, h: 27, tip: { col: side === 'left' ? 5 : 15, row: lay.photoRow + 2 }, dx: side === 'left' ? -22.5 : -(93.6 - 22.5), dy: 34 });
+  if (vt === 'Catch') specs.push({ lines: ['Natural hillside'], w: 93.6, h: 27, tip: { col: HILL_TIP_COL, row: lay.photoRow + 2 }, dx: -(93.6 - 22.5), dy: 34 });
   if (vt === 'Ground') {
     const usage = ($('groundUsageInput').value || '').trim();
     specs.push({ lines: ['Ground floor usage: ', usage || '(to be filled)'], link: true, w: 110.4, h: 47.6, tip: { col: 6, row: lay.photoRow + 10 }, dx: -157.4, dy: -5.8 });
   }
   return specs;
 }
-/* Corner points of an Office wedge-rectangle callout (relative to the box corner); the tip is at (tx, ty) */
-function wedgePoints(w, h, tx, ty) {
-  const dx = tx - w / 2, dy = ty - h / 2;
-  const side = Math.abs(dy) > Math.abs(dx * h / w) ? (dy < 0 ? 'top' : 'bottom') : (dx < 0 ? 'left' : 'right');
-  const xa = dx > 0 ? [7, 10] : [2, 5], ya = dy > 0 ? [7, 10] : [2, 5];
-  const x1 = w * xa[0] / 12, x2 = w * xa[1] / 12, y1 = h * ya[0] / 12, y2 = h * ya[1] / 12;
-  const p = [[0, 0]];
-  if (side === 'top') p.push([x1, 0], [tx, ty], [x2, 0]);
-  p.push([w, 0]);
-  if (side === 'right') p.push([w, y1], [tx, ty], [w, y2]);
-  p.push([w, h]);
-  if (side === 'bottom') p.push([x2, h], [tx, ty], [x1, h]);
-  p.push([0, h]);
-  if (side === 'left') p.push([0, y2], [tx, ty], [0, y1]);
-  return p;
-}
-
 /* ===== Saving next to the JSON: the photolocation folder (falls back to a normal download) ===== */
 function psSaveBlob(name, blob) {
   const a = document.createElement('a');
@@ -1530,6 +1502,7 @@ async function exportAll() {
     else if (!(await psFolderWritable(true))) { photoDirHandle = null; try { await choosePhotoFolder(); } catch (e) { /* downloads instead */ } }
   }
   psSaveLog = []; psExportNotes = [];
+  if (isBuildingEif(eif) && psSlots[0].img && !$('groundUsageInput').value.trim()) psExportNotes.push('Ground floor usage is empty: the callout says "(to be filled)".');
   const skipped = [];
   if (drawLines.length) {
     try {
@@ -2350,7 +2323,7 @@ async function psBuildPdf() {
 /* ===== Photo Sheet as Excel (same layout as the PDF) =====
    Two blocks side by side on one sheet: columns A-T = Sheet 2 of 3, columns U-AN = Sheet 3 of 3, rows 1-42 each.
    Photos: 8 cm high, aspect locked, centred on the left edge of column K of the block, top at row 9 / row 28 (VBA FormatEIFPhotos).
-   Callouts are real Excel shapes (wedge rectangle callouts) added to the file after ExcelJS has written it (needs the JSZip script).
+   Callouts are real Excel shapes (Line Callout: box + arrow line, like the PDF) added to the file after ExcelJS has written it (needs the JSZip script).
    Row 44 holds the Ground floor usage text; the Ground callout is linked to that cell, so editing the cell edits the callout.
    Sizes you may edit:
    XL_COL_W, XL_ROW_H = the values written into the file, for every column and row of the sheet. On your Excel, 6 and 32 display as
@@ -2366,18 +2339,31 @@ const xlColPx = Math.round(XL_COL_SHOWN * 7) + 5;  /* displayed column width in 
 const xlRowPx = r => XL_ROW_SHOWN * 96 / 72;       /* displayed row height in pixels; every row is the same height */
 const xlRowTopPx = r => { let y = 0; for (let k = 1; k < r; k++) y += xlRowPx(k); return y; };
 function xmlEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-/* One callout as drawing XML. x, y, w, h in pixels from the top-left of the sheet; tip (tx, ty) in the same pixels. */
+/* Where the arrow line leaves the box (same rule as the PDF): the top / bottom edge when the tip is above / below, else the left / right edge */
+function calloutLeaderStart(w, h, tx, ty, k) {
+  const dx = tx - w / 2, dy = ty - h / 2;
+  const side = Math.abs(dy) > Math.abs(dx * h / w) ? (dy < 0 ? 'top' : 'bottom') : (dx < 0 ? 'left' : 'right');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  if (side === 'top') return [clamp(tx, 10 * k, w - 10 * k), 0];
+  if (side === 'bottom') return [clamp(tx, 10 * k, w - 10 * k), h];
+  if (side === 'left') return [0, clamp(ty, 6 * k, h - 6 * k)];
+  return [w, clamp(ty, 6 * k, h - 6 * k)];
+}
+/* One callout as drawing XML: an Excel "Line Callout 1" (box + leader line with an arrow at the tip).
+   x, y, w, h in pixels from the top-left of the sheet; tip (tx, ty) in the same pixels. */
 function xlShapeXml(sp, id, x, y, w, h, tx, ty, colPx, sheetName) {
   const E = 9525, col = Math.floor(x / colPx);
   let row = 1; while (xlRowTopPx(row + 1) <= y) row++;                       /* row (1 based) that contains y */
   const rowOff = y - xlRowTopPx(row), colOff = x - col * colPx;
-  const adj1 = Math.round((tx - x - w / 2) / w * 100000), adj2 = Math.round((ty - y - h / 2) / h * 100000);
-  const rpr = '<a:rPr lang="en-US" sz="1100"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="Aptos Narrow"/></a:rPr>';
+  const st = calloutLeaderStart(w, h, tx - x, ty - y, XL_K);
+  const adj1 = Math.round(st[1] / h * 100000), adj2 = Math.round(st[0] / w * 100000);                 /* leader start: y, x */
+  const adj3 = Math.round((ty - y) / h * 100000), adj4 = Math.round((tx - x) / w * 100000);           /* leader end (the tip): y, x */
+  const rpr = '<a:rPr lang="en-US" sz="1000"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:rPr>';
   let paras;
   if (sp.link) {
     const text = sp.lines.join('').replace(/\s+$/, '') ;
     const guid = '{' + ('B6F15528-21DE-4FAA-801E-634DDDAF4B2B').replace(/.$/, String(id % 10)) + '}';
-    paras = '<a:p><a:pPr algn="l"/><a:fld id="' + guid + '" type="TxLink">' + rpr + '<a:pPr algn="l"/><a:t>' + xmlEsc(text) + '</a:t></a:fld><a:endParaRPr lang="en-US" sz="1100"/></a:p>';
+    paras = '<a:p><a:pPr algn="l"/><a:fld id="' + guid + '" type="TxLink">' + rpr + '<a:pPr algn="l"/><a:t>' + xmlEsc(text) + '</a:t></a:fld><a:endParaRPr lang="en-US" sz="1000"/></a:p>';
   } else {
     paras = sp.lines.map(l => '<a:p><a:pPr algn="l"/><a:r>' + rpr + '<a:t>' + xmlEsc(l.replace(/\s+$/, '')) + '</a:t></a:r></a:p>').join('');
   }
@@ -2387,18 +2373,29 @@ function xlShapeXml(sp, id, x, y, w, h, tx, ty, colPx, sheetName) {
     '<xdr:ext cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/>' +
     '<xdr:sp macro="" textlink="' + xmlEsc(link) + '"><xdr:nvSpPr><xdr:cNvPr id="' + id + '" name="Callout ' + id + '"/><xdr:cNvSpPr/></xdr:nvSpPr>' +
     '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/></a:xfrm>' +
-    '<a:prstGeom prst="wedgeRectCallout"><a:avLst><a:gd name="adj1" fmla="val ' + adj1 + '"/><a:gd name="adj2" fmla="val ' + adj2 + '"/></a:avLst></a:prstGeom>' +
-    '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></xdr:spPr>' +
+    '<a:prstGeom prst="borderCallout1"><a:avLst><a:gd name="adj1" fmla="val ' + adj1 + '"/><a:gd name="adj2" fmla="val ' + adj2 + '"/><a:gd name="adj3" fmla="val ' + adj3 + '"/><a:gd name="adj4" fmla="val ' + adj4 + '"/></a:avLst></a:prstGeom>' +
+    '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:tailEnd type="arrow" w="lg" len="lg"/></a:ln></xdr:spPr>' +
     '<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="ctr"/><a:lstStyle/>' + paras + '</xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>';
 }
-async function xlInjectShapes(buf, shapesXml) {
+/* Page break after column T (block 1 = A-T on page 1, block 2 = U-AN on page 2). ExcelJS cannot write column breaks, so it is added to the sheet XML. */
+function xlAddColBreak(xml) {
+  if (/<colBreaks[\s>]/.test(xml)) return xml;
+  const brk = '<colBreaks count="1" manualBreakCount="1"><brk id="20" max="1048575" man="1"/></colBreaks>';
+  if (/<drawing[\s>]/.test(xml)) return xml.replace(/<drawing[\s>]/, m => brk + m);       /* colBreaks comes right before drawing */
+  return xml.replace(/<\/worksheet>\s*$/, brk + '</worksheet>');
+}
+async function xlInjectShapes(buf, shapesXml) {      /* adds the callout shapes and the page break to the file written by ExcelJS */
   if (!window.JSZip) return null;
   const zip = await JSZip.loadAsync(buf);
-  const name = Object.keys(zip.files).find(n => /^xl\/drawings\/drawing\d+\.xml$/.test(n));
-  if (!name) return null;
-  const xml = await zip.file(name).async('string');
-  if (!/<\/xdr:wsDr>\s*$/.test(xml)) return null;
-  zip.file(name, xml.replace(/<\/xdr:wsDr>\s*$/, shapesXml + '</xdr:wsDr>'));
+  if (shapesXml) {
+    const name = Object.keys(zip.files).find(n => /^xl\/drawings\/drawing\d+\.xml$/.test(n));
+    if (!name) return null;
+    const xml = await zip.file(name).async('string');
+    if (!/<\/xdr:wsDr>\s*$/.test(xml)) return null;
+    zip.file(name, xml.replace(/<\/xdr:wsDr>\s*$/, shapesXml + '</xdr:wsDr>'));
+  }
+  const sheetFile = Object.keys(zip.files).find(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+  if (sheetFile) zip.file(sheetFile, xlAddColBreak(await zip.file(sheetFile).async('string')));
   return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 async function psBuildXlsx() {
@@ -2470,18 +2467,18 @@ async function psBuildXlsx() {
   put(44, 6, 'Ground floor usage: ' + (usage || '(to be filled)'), 10, false, 'left', BLUE);
   ws.getCell(44, 6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
   try {
+    /* Page 1 = A1:T42, Page 2 = U1:AN42: one print area, with a page break after column T added to the file below (needs JSZip).
+       The side margins also fit exactly 20 columns on a page, so the break falls after column T even without it. */
     ws.pageSetup = { paperSize: 9, orientation: 'portrait', scale: 100, horizontalCentered: true, printArea: 'A1:AN42' };
     ws.pageSetup.margins = { left: 0.37, right: 0.37, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };
   } catch (e) { /* print setup is optional */ }
   let buf = await wb.xlsx.writeBuffer();
   let note = '';
-  if (shapes.length) {
-    try {
-      const xml = shapes.map((s, k) => xlShapeXml(s.sp, 2000 + k, s.x, s.y, s.w, s.h, s.tx, s.ty, colPx, sheetName)).join('');
-      const withShapes = await xlInjectShapes(buf, xml);
-      if (withShapes) buf = withShapes; else note = ' Callouts were not added (the JSZip library did not load).';
-    } catch (e) { console.warn('Callouts not added to the Excel', e); note = ' Callouts were not added to the Excel.'; }
-  }
+  try {
+    const xml = shapes.map((s, k) => xlShapeXml(s.sp, 2000 + k, s.x, s.y, s.w, s.h, s.tx, s.ty, colPx, sheetName)).join('');
+    const withShapes = await xlInjectShapes(buf, xml);
+    if (withShapes) buf = withShapes; else note = ' Callouts and the page break were not added (the JSZip library did not load).';
+  } catch (e) { console.warn('Callouts / page break not added to the Excel', e); note = ' Callouts and the page break were not added to the Excel.'; }
   const name = psFileBase() + '.xlsx';
   const where = await psSaveFile(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   if (note) psExportNotes.push(note.trim());
@@ -2529,6 +2526,7 @@ try { if (localStorage.getItem('sightGuideOpen') === '0') $('guide').open = fals
 $('guide').addEventListener('toggle', () => { try { localStorage.setItem('sightGuideOpen', $('guide').open ? '1' : '0'); } catch (e) { /* storage unavailable */ } });
 $('excelFile').onchange = (e) => { const files = Array.from(e.target.files); if (files.length) loadExcelFiles(files); };
 $('exportAllBtn').onclick = exportAll;
+$('groundUsageInput').addEventListener('input', markUsageBox);
 $('importJsonBtn').onclick = () => $('importJsonFile').click();
 $('jsonFolderBtn').onclick = async () => {
   const res = await choosePhotoFolder();

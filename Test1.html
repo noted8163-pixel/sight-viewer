@@ -1489,34 +1489,66 @@ function psSaveBlob(name, blob) {
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+/* Write permission for the folder. ask = true only straight after a click (the browser needs it for the prompt). */
+async function psFolderWritable(ask) {
+  if (!photoDirHandle) return false;
+  try {
+    if (!photoDirHandle.queryPermission) return true;
+    if (await photoDirHandle.queryPermission({ mode: 'readwrite' }) === 'granted') return true;
+    return ask && await photoDirHandle.requestPermission({ mode: 'readwrite' }) === 'granted';
+  } catch (e) { console.warn('Folder permission', e); return false; }
+}
+let psSaveLog = [], psExportNotes = [];   /* where each file of the last export went; extra notes */
 async function psSaveFile(name, blob) {
+  let why = '';
   if (photoDirHandle) {
     try {
-      if (photoDirHandle.queryPermission && await photoDirHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') await photoDirHandle.requestPermission({ mode: 'readwrite' });
+      if (!(await psFolderWritable(false))) throw new Error('no write permission for the folder');
       const fh = await photoDirHandle.getFileHandle(name, { create: true });
       const w = await fh.createWritable();
       await w.write(blob); await w.close();
+      psSaveLog.push({ name, folder: true });
       return 'folder ' + photoDirHandle.name;
-    } catch (e) { console.warn('Could not write ' + name + ' into the folder', e); }
+    } catch (e) { console.warn('Could not write ' + name + ' into the folder', e); why = e.message || String(e); }
   }
   psSaveBlob(name, blob);
-  return 'downloads';
+  psSaveLog.push({ name, folder: false, why });
+  return 'downloads' + (why ? ', folder failed: ' + why : '');
 }
 function psFileBase() { return (($('eifNo').value.trim()) || 'EIF_Photos').replace(/[\/\\:*?"<>|]/g, '_'); }
 
-/* ===== One Export button: JSON, Excel and PDF together ===== */
+/* ===== One Export button: JSON, Excel and PDF together =====
+   All three files get the same name (<EIF>.json / .xlsx / .pdf) and go into the same folder (photolocation).
+   If no folder is chosen (cancelled, or a browser without folder access), all three download. */
 async function exportAll() {
   const eif = $('eifNo').value.trim();
   if (!eif) { setStatus('Select an EIF first.'); return; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   /* commit a field still being edited */
-  /* the JSON, the Excel and the PDF all go to the same folder (photolocation): ask for it now, while the click is fresh */
-  if (!photoDirHandle && window.showDirectoryPicker) { try { await choosePhotoFolder(); } catch (e) { /* downloads instead */ } }
-  const done = [], skipped = [];
-  if (drawLines.length) { try { await exportLinesJson(); done.push('JSON'); } catch (e) { console.error(e); skipped.push('JSON failed'); } }
-  else skipped.push('JSON (no sight lines drawn)');
-  try { if (await psBuildXlsx()) done.push('Excel'); else skipped.push('Excel'); } catch (e) { console.error(e); skipped.push('Excel failed: ' + (e.message || e)); }
-  try { if (await psBuildPdf()) done.push('PDF'); else skipped.push('PDF'); } catch (e) { console.error(e); skipped.push('PDF failed: ' + (e.message || e)); }
-  setStatus('Export ' + eif + ': ' + (done.join(' + ') || 'nothing') + ' saved' + (photoDirHandle ? ' in ' + photoDirHandle.name : ' (downloads)') + (skipped.length ? '; not saved: ' + skipped.join(', ') : '') + '.');
+  /* folder and write permission are settled now, while the click is fresh; later saves need no prompt */
+  if (window.showDirectoryPicker) {
+    if (!photoDirHandle) { try { await choosePhotoFolder(); } catch (e) { /* downloads instead */ } }
+    else if (!(await psFolderWritable(true))) { photoDirHandle = null; try { await choosePhotoFolder(); } catch (e) { /* downloads instead */ } }
+  }
+  psSaveLog = []; psExportNotes = [];
+  const skipped = [];
+  if (drawLines.length) {
+    try {
+      const name = psFileBase() + '.json';
+      await psSaveFile(name, new Blob([JSON.stringify(linesToGraphics(), null, 2)], { type: 'application/json;charset=utf-8' }));
+      if (photoDirHandle && psSaveLog.length && psSaveLog[psSaveLog.length - 1].folder) {
+        try { folderFiles.json = await listJsonInHandle(photoDirHandle); updateJsonFolderStatus(); } catch (e) { /* list refresh is optional */ }
+      }
+    } catch (e) { console.error(e); skipped.push('JSON failed: ' + (e.message || e)); }
+  } else skipped.push('JSON (no sight lines drawn)');
+  try { if (!(await psBuildXlsx())) skipped.push('Excel'); } catch (e) { console.error(e); skipped.push('Excel failed: ' + (e.message || e)); }
+  try { if (!(await psBuildPdf())) skipped.push('PDF'); } catch (e) { console.error(e); skipped.push('PDF failed: ' + (e.message || e)); }
+  const inFolder = psSaveLog.filter(x => x.folder).map(x => x.name), dl = psSaveLog.filter(x => !x.folder);
+  let msg = 'Export ' + eif + ':';
+  if (inFolder.length) msg += ' saved in folder "' + photoDirHandle.name + '": ' + inFolder.join(', ') + '.';
+  if (dl.length) msg += ' Downloaded: ' + dl.map(x => x.name).join(', ') + (dl[0].why ? ' (folder failed: ' + dl[0].why + ')' : (photoDirHandle ? '' : ' (no folder chosen)')) + '.';
+  if (skipped.length) msg += ' Not saved: ' + skipped.join(', ') + '.';
+  if (psExportNotes.length) msg += ' ' + psExportNotes.join(' ');
+  setStatus(msg);
 }
 
 /* ===== Tab switching ===== */
@@ -2163,6 +2195,82 @@ function psSwap(a, b) {
   psRender();
 }
 
+/* ===== Editable PDF callouts =====
+   Each callout is a PDF "FreeText callout" annotation: a text box plus an arrow line ending at the tip.
+   In Acrobat, Foxit or PDF-XChange you can move it, drag the arrow tip, retype the text or delete it.
+   c: { page, lines, bx, by, w, h (box, points from the top-left of the page), tx, ty (arrow tip) }. */
+const CO_FONT = 10, CO_LINE = 12, CO_PAD = 7.2;
+function coGeom(c, H) {                       /* geometry in PDF coordinates (origin bottom-left) */
+  const x1 = c.bx, x2 = c.bx + c.w, y2 = H - c.by, y1 = y2 - c.h, T = [c.tx, H - c.ty];
+  const dx = c.tx - (c.bx + c.w / 2), dy = c.ty - (c.by + c.h / 2);
+  const side = Math.abs(dy) > Math.abs(dx * c.h / c.w) ? (dy < 0 ? 'top' : 'bottom') : (dx < 0 ? 'left' : 'right');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  let E;                                       /* where the arrow line leaves the box */
+  if (side === 'top') E = [clamp(T[0], x1 + 10, x2 - 10), y2];
+  else if (side === 'bottom') E = [clamp(T[0], x1 + 10, x2 - 10), y1];
+  else if (side === 'left') E = [x1, clamp(T[1], y1 + 6, y2 - 6)];
+  else E = [x2, clamp(T[1], y1 + 6, y2 - 6)];
+  const a = Math.atan2(T[1] - E[1], T[0] - E[0]), L = 7, s = 0.45;
+  const W1 = [T[0] - L * Math.cos(a - s), T[1] - L * Math.sin(a - s)], W2 = [T[0] - L * Math.cos(a + s), T[1] - L * Math.sin(a + s)];
+  const n = c.lines.length, yc = (y1 + y2) / 2;
+  const base = c.lines.map((_, k) => yc + ((n - 1) / 2 - k) * CO_LINE - CO_FONT * 0.35);
+  return { x1, x2, y1, y2, T, E, W1, W2, base };
+}
+const pdfLatin = t => String(t).replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
+const pdfLit = t => '(' + pdfLatin(t).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)') + ')';
+const xmlTxt = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+async function pdfAddCallouts(bytes, list) {
+  const { PDFDocument, PDFString, PDFHexString, StandardFonts } = PDFLib;
+  const pdf = await PDFDocument.load(bytes);
+  const ctx = pdf.context, font = await pdf.embedFont(StandardFonts.Helvetica);
+  const f = v => (Math.round(v * 100) / 100).toString();
+  const now = new Date(), pad2 = v => String(v).padStart(2, '0');
+  const pdfDate = 'D:' + now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate()) + pad2(now.getHours()) + pad2(now.getMinutes()) + pad2(now.getSeconds()) + "+08'00'";
+  list.forEach((c, k) => {
+    const page = pdf.getPage(c.page), g = coGeom(c, page.getHeight()), m = 6;
+    const R = [Math.min(g.x1, g.T[0]) - m, Math.min(g.y1, g.T[1]) - m, Math.max(g.x2, g.T[0]) + m, Math.max(g.y2, g.T[1]) + m];
+    const RD = [g.x1 - R[0], g.y1 - R[1], R[2] - g.x2, R[3] - g.y2];
+    /* appearance: white box with black border, the arrow line, and the text (what every viewer shows before editing) */
+    const ops = ['q', '1 1 1 rg 0 0 0 RG 0.75 w', f(g.x1) + ' ' + f(g.y1) + ' ' + f(c.w) + ' ' + f(c.h) + ' re B',
+      f(g.E[0]) + ' ' + f(g.E[1]) + ' m ' + f(g.T[0]) + ' ' + f(g.T[1]) + ' l S',
+      f(g.W1[0]) + ' ' + f(g.W1[1]) + ' m ' + f(g.T[0]) + ' ' + f(g.T[1]) + ' l ' + f(g.W2[0]) + ' ' + f(g.W2[1]) + ' l S',
+      'BT 0 0 0 rg /Helv ' + CO_FONT + ' Tf'];
+    c.lines.forEach((ln, i) => ops.push('1 0 0 1 ' + f(g.x1 + CO_PAD) + ' ' + f(g.base[i]) + ' Tm ' + pdfLit(ln) + ' Tj'));
+    ops.push('ET', 'Q');
+    const ap = ctx.register(ctx.stream(ops.join('\n'), { Type: 'XObject', Subtype: 'Form', BBox: R, Resources: { Font: { Helv: font.ref } } }));
+    const rc = '<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="Acrobat:11.0.0" xfa:spec="2.0.2" ' +
+      'style="font-size:' + CO_FONT + '.0pt;text-align:left;color:#000000;font-weight:normal;font-style:normal;font-family:Helvetica,sans-serif;font-stretch:normal">' +
+      c.lines.map(l => '<p dir="ltr">' + xmlTxt(l) + '</p>').join('') + '</body>';
+    const annot = ctx.obj({
+      Type: 'Annot', Subtype: 'FreeText', IT: 'FreeTextCallout',
+      Rect: R, RD, CL: [g.T[0], g.T[1], g.E[0], g.E[1]], LE: 'OpenArrow',
+      Contents: PDFHexString.fromText(c.lines.join('\r')), RC: PDFHexString.fromText(rc),
+      DA: PDFString.of('0 0 0 rg /Helv ' + CO_FONT + ' Tf'),
+      DS: PDFString.of('font: Helvetica,sans-serif ' + CO_FONT + '.0pt; text-align:left; color:#000000'),
+      C: [1, 1, 1], IC: [1, 1, 1], BS: { Type: 'Border', W: 0.75, S: 'S' }, Q: 0, F: 4,
+      T: PDFHexString.fromText('Sight'), Subj: PDFHexString.fromText('Callout'), NM: PDFString.of('sight-callout-' + now.getTime() + '-' + k),
+      M: PDFString.of(pdfDate), CreationDate: PDFString.of(pdfDate),
+      AP: { N: ap }, P: page.ref
+    });
+    page.node.addAnnot(ctx.register(annot));
+  });
+  return pdf.save();
+}
+/* Fallback when pdf-lib cannot load: draw the same callouts on the page (not editable) */
+function pdfDrawCallouts(doc, list) {
+  const H = doc.internal.pageSize.getHeight();
+  list.forEach(c => {
+    doc.setPage(c.page + 1);
+    const g = coGeom(c, H), Y = y => H - y;
+    doc.setFillColor(255, 255, 255); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.75);
+    doc.rect(c.bx, c.by, c.w, c.h, 'FD');
+    doc.line(g.E[0], Y(g.E[1]), g.T[0], Y(g.T[1]));
+    doc.line(g.W1[0], Y(g.W1[1]), g.T[0], Y(g.T[1])); doc.line(g.W2[0], Y(g.W2[1]), g.T[0], Y(g.T[1]));
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(CO_FONT); doc.setTextColor(0, 0, 0);
+    c.lines.forEach((ln, i) => doc.text(pdfLatin(ln), g.x1 + CO_PAD, Y(g.base[i])));
+  });
+}
+
 /* Build the 2-page PDF (Sheet 2 of 3 and Sheet 3 of 3) */
 /* ===== Photo Sheet PDF: A4, laid out with the coordinates measured from the template PDF (pages 2-3) ===== */
 const PT = {
@@ -2184,6 +2292,7 @@ async function psBuildPdf() {
     doc.text(String(str), x, y, align ? { align } : undefined);
   };
   const BLUE = [0, 0, 255], BLUE2 = [51, 51, 255], WHITE = [255, 255, 255];
+  const callouts = [];
   for (let page = 0; page < 2; page++) {
     if (page) doc.addPage();
     /* thick frame: left, right, top, line under the title, bottom */
@@ -2208,27 +2317,33 @@ async function psBuildPdf() {
         if (w > 20 * PT.colPitch) { w = 20 * PT.colPitch; h = w * slot.img.h / slot.img.w; }
         const top = ptRowTop(lay.photoRow) - PT.photoLift;
         doc.addImage(slot.img.dataUrl, 'JPEG', ptX(10) - w / 2, top, w, h);
-        /* editable callouts: vector shapes + real text, drawn over the photo */
+        /* callouts: collected here, added as editable PDF annotations after the page is drawn */
         psCalloutSpecs(i, eif).forEach(sp => {
           const tx = sp.tip.c ? ptX(10) : ptX(sp.tip.col + 0.5);
           const ty = sp.tip.c ? top + h / 2 : ptRowTop(sp.tip.row) + ptRowH(sp.tip.row) / 2;
-          const bx = tx + sp.dx, by = ty + sp.dy;
-          const pts = wedgePoints(sp.w, sp.h, tx - bx, ty - by);
-          const rel = [];
-          for (let k = 1; k < pts.length; k++) rel.push([pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]]);
-          doc.setFillColor(255, 255, 255); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.75);
-          doc.lines(rel, bx + pts[0][0], by + pts[0][1], [1, 1], 'FD', true);
-          doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(0, 0, 0);
-          sp.lines.forEach((ln, k) => doc.text(ln, bx + 7.2, by + sp.h / 2 + 4.4 + (k - (sp.lines.length - 1) / 2) * 13.5));
+          callouts.push({ page, lines: sp.lines.map(l => l.replace(/\s+$/, '')), bx: tx + sp.dx, by: ty + sp.dy, w: sp.w, h: sp.h, tx, ty });
         });
       } else if (page === 1) {
         text('(NIL)', ptX(8), ptRowTop(lay.photoRow + 2) + 14.5, 16, true, null, BLUE);          /* AC30 in the template */
       }
     });
   }
+  let blob = doc.output('blob'), note = '';
+  if (callouts.length) {
+    try {
+      await ensurePdfLib();
+      blob = new Blob([await pdfAddCallouts(await blob.arrayBuffer(), callouts)], { type: 'application/pdf' });
+    } catch (e) {
+      console.warn('Editable callouts not added, drawing them instead', e);
+      pdfDrawCallouts(doc, callouts);                /* fallback: same look, but not editable */
+      blob = doc.output('blob');
+      note = ' Callouts are drawn, not editable (pdf-lib did not load).';
+    }
+  }
   const name = psFileBase() + '.pdf';
-  const where = await psSaveFile(name, doc.output('blob'));
-  setStatus('Photo Sheet PDF saved as ' + name + ' (' + where + ').');
+  const where = await psSaveFile(name, blob);
+  if (note) psExportNotes.push(note.trim());
+  setStatus('Photo Sheet PDF saved as ' + name + ' (' + where + ').' + note);
   return true;
 }
 
@@ -2237,13 +2352,18 @@ async function psBuildPdf() {
    Photos: 8 cm high, aspect locked, centred on the left edge of column K of the block, top at row 9 / row 28 (VBA FormatEIFPhotos).
    Callouts are real Excel shapes (wedge rectangle callouts) added to the file after ExcelJS has written it (needs the JSZip script).
    Row 44 holds the Ground floor usage text; the Ground callout is linked to that cell, so editing the cell edits the callout.
-   Sizes you may edit: XL_COL_SHOWN = column width as Excel displays it, XL_ROW_H = row height in points. */
-const XL_COL_SHOWN = 4.23, XL_ROW_H = 15.4, XL_ROW32_H = 24;
-const XL_COL_W = XL_COL_SHOWN + 5 / 7;          /* the file stores the width plus 5 pixels of padding, so Excel displays XL_COL_SHOWN */
+   Sizes you may edit:
+   XL_COL_W, XL_ROW_H = the values written into the file, for every column and row of the sheet. On your Excel, 6 and 32 display as
+     about 4.23 and 15.4 (found by testing), so keep these two as the "set" values.
+   XL_COL_SHOWN, XL_ROW_SHOWN = what Excel then displays. They are used only to place the photos and the callouts, so change them
+     if the photos or callout tips land off their cells. */
+const XL_COL_W = 6, XL_ROW_H = 32;
+const XL_COL_SHOWN = 4.23, XL_ROW_SHOWN = 15.4;
+const XL_ROWS = 60, XL_COLS = 60;               /* rows / columns given the size explicitly (the sheet default covers the rest) */
 const XL_K = 1.41;                              /* Excel pixels per template point (callout sizes and offsets) */
 const XL_USAGE_CELL = 'F44';                    /* where the user writes the ground floor usage */
-const xlRowPt = r => (r === 32 ? XL_ROW32_H : XL_ROW_H);
-const xlRowPx = r => xlRowPt(r) * 96 / 72;
+const xlColPx = Math.round(XL_COL_SHOWN * 7) + 5;  /* displayed column width in pixels (Calibri 11: 7 px per character + 5 px padding) */
+const xlRowPx = r => XL_ROW_SHOWN * 96 / 72;       /* displayed row height in pixels; every row is the same height */
 const xlRowTopPx = r => { let y = 0; for (let k = 1; k < r; k++) y += xlRowPx(k); return y; };
 function xmlEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 /* One callout as drawing XML. x, y, w, h in pixels from the top-left of the sheet; tip (tx, ty) in the same pixels. */
@@ -2288,8 +2408,8 @@ async function psBuildXlsx() {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(sheetName);
   try { ws.properties.defaultRowHeight = XL_ROW_H; ws.properties.defaultColWidth = XL_COL_W; } catch (e) { /* optional */ }
-  for (let c = 1; c <= 40; c++) ws.getColumn(c).width = XL_COL_W;
-  for (let r = 1; r <= 44; r++) ws.getRow(r).height = xlRowPt(r);
+  for (let c = 1; c <= XL_COLS; c++) ws.getColumn(c).width = XL_COL_W;
+  for (let r = 1; r <= XL_ROWS; r++) ws.getRow(r).height = XL_ROW_H;
   const BLUE = 'FF0000FF', BLUE2 = 'FF3333FF', WHITE = 'FFFFFFFF';
   const put = (r, c, v, size, bold, align, argb) => {
     const cell = ws.getCell(r, c);
@@ -2307,7 +2427,8 @@ async function psBuildXlsx() {
       if (b.top || b.bottom || b.left || b.right) { const cell = ws.getCell(r, c); cell.border = Object.assign({}, cell.border || {}, b); }
     }
   };
-  const colPx = Math.round(XL_COL_W * 7), photoH = Math.round(8 / 2.54 * 96);
+  const colPx = xlColPx, photoH = Math.round(8 / 2.54 * 96);
+  const EMU = 9525;                                          /* EMU per pixel: anchors are written as exact cell + offset */
   const shapes = [];
   for (let page = 0; page < 2; page++) {
     const off = page * 20;
@@ -2330,7 +2451,8 @@ async function psBuildXlsx() {
         let h = photoH, w = h * slot.img.w / slot.img.h;
         if (w > 20 * colPx) { w = 20 * colPx; h = w * slot.img.h / slot.img.w; }
         const id = wb.addImage({ base64: slot.img.dataUrl, extension: 'jpeg' });
-        ws.addImage(id, { tl: { col: off + 10 - (w / 2) / colPx, row: lay.photoRow - 1 }, ext: { width: w, height: h }, editAs: 'oneCell' });
+        const px = (off + 10) * colPx - w / 2, pc = Math.floor(px / colPx);      /* centred on the left edge of column K of the block */
+        ws.addImage(id, { tl: { nativeCol: pc, nativeColOff: Math.round((px - pc * colPx) * EMU), nativeRow: lay.photoRow - 1, nativeRowOff: 0 }, ext: { width: w, height: h }, editAs: 'oneCell' });
         psCalloutSpecs(i, eif).forEach(sp => {
           const tx = sp.tip.c ? (off + 10) * colPx : (off + sp.tip.col + 0.5) * colPx;
           const ty = sp.tip.c ? xlRowTopPx(lay.photoRow) + h / 2 : xlRowTopPx(sp.tip.row) + xlRowPx(sp.tip.row) / 2;
@@ -2362,6 +2484,7 @@ async function psBuildXlsx() {
   }
   const name = psFileBase() + '.xlsx';
   const where = await psSaveFile(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  if (note) psExportNotes.push(note.trim());
   setStatus('Photo Sheet Excel saved as ' + name + ' (' + where + ').' + note);
   return true;
 }

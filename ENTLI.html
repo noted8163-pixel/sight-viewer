@@ -396,16 +396,80 @@ iframe[hidden] { display:none !important; }
 #controls .coord-row button.mapIcon svg.mi-g { width:auto; height:17px; }
 /* header row lines up with the content inside the rectangle underneath */
 #controls h3 { padding:0 10px; }
+
+/* Test19: presentation only */
+#app { --header-h:52px; position:relative; padding:var(--header-h) 0 0; gap:0; }
+#controls { border:0; border-right:1px solid var(--border); border-radius:0; background:var(--surface2); padding:10px 12px 64px; }
+#controls h3 { margin:0; padding:0; height:0; }
+#controls h3 > span:first-child { display:none; }
+#controls h3 .hdrBtns { position:fixed; z-index:12; left:12px; bottom:10px; padding:4px; background:var(--surface2); }
+#controls .hdrBtns button { border-radius:50%; }
+#app.collapsed #controls { margin-right:0; }
+#app.collapsed .hdrBtns { visibility:hidden; }
+#guide.settingsPop { top:auto !important; bottom:55px; }
+#preview { border:0; border-radius:0; }
+#previewHeader { position:absolute; inset:0 0 auto; z-index:15; height:var(--header-h); padding:0; gap:0; border:0; border-radius:0; background:var(--surface2); }
+#layoutBrand { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:10px; padding:0 14px; font-size:clamp(13px,2vw,20px); font-weight:650; white-space:nowrap; }
+#layoutBrand img { width:32px; height:32px; }
+#tabBar { flex:0 0 clamp(175px,38%,760px); align-self:stretch; height:auto; gap:0; }
+#tabBar .tabBtn { flex:1 1 0; height:100%; margin:0; border:0; border-radius:0; font-size:clamp(10px,1vw,14px); background:var(--surface2); color:var(--text); box-shadow:inset 1px 0 var(--border); }
+#tabBar .tabBtn.active { background:#015A84; color:white; box-shadow:none; }
+#tabBar .tabBtn:hover:not(.active) { background:var(--hint); }
+#tabBar .tabBtn:focus-visible { outline:2px solid currentColor; outline-offset:-4px; }
+#panelOpen { margin-right:6px !important; }
+
+/* Test20: neutral surfaces and connected sidebar sections */
+#app { --header-bg:#d5d7da; --header-fg:#22252a; --sidebar-bg:#303236; --section-line:#62666c; }
+[data-theme="light"] #app { --header-bg:#d5d7da; --header-fg:#22252a; --sidebar-bg:#fff; --section-line:#bfc3c8; }
+#previewHeader { background:var(--header-bg); color:var(--header-fg); }
+#tabBar .tabBtn:not(.active) { background:var(--header-bg); color:var(--header-fg); box-shadow:inset 1px 0 var(--section-line); }
+#tabBar .tabBtn:hover:not(.active) { box-shadow:inset 0 -3px var(--section-line); }
+#controls { background:var(--sidebar-bg); border-right-color:var(--section-line); padding:0 0 64px; }
+[data-theme="light"] #controls { border-top:1px solid var(--section-line); }
+#controls h3 .hdrBtns { background:var(--sidebar-bg); }
+#controls > .gx-step { margin:0; padding:12px; background:transparent; border:0; border-bottom:1px solid var(--section-line); border-radius:0; }
+#controls #panelMapHost { margin:0; }
+#controls #panelMapHost #geoinfoContainer { border:1px solid var(--section-line); border-radius:0; }
+
+#app > #panelOpen { position:absolute; left:12px; bottom:10px; z-index:20; justify-content:center; border-radius:50%; }
+#controls h3 .hdrBtns { gap:clamp(2px,.4vw,6px); }
+#controls .hdrBtns button { flex:0 0 30px; width:30px !important; height:30px; min-width:30px; margin:0 !important; padding:0 !important; display:inline-grid; place-items:center; }
+#controls .hdrBtns button.mapIcon { background:transparent; border-color:var(--section-line); }
+#controls .hdrBtns .mi { width:21px; height:21px; display:block; }
+#controls .hdrBtns .mi-g { width:auto; height:18px; }
+#controls .coord-row { display:flex; flex-direction:column; align-items:flex-start; gap:3px; margin-top:8px; }
+#controls .coord-row > span { text-align:left; font-size:12px; }
+#controls .coord-row > span:empty { display:none; }
+#controls .coord-row:not(:has(> span:not(:empty))) { display:none; }
+#tabBar .tabBtn { font-size:clamp(14px,1.3vw,20px); }
+
+#controls .hdrBtns button, #app > #panelOpen { border-color:var(--section-line); }
+#controls .hdrBtns button:hover { border-color:var(--section-line); box-shadow:none; }
+#controls .hdrBtns button:focus-visible, #app > #panelOpen:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+#tabBar .tabBtn.active { box-shadow:inset 0 -3px #8cd8ff; }
+
+/* Test23: flush Export workspace */
+#reviewPane, #reviewGrid, #reviewGrid > .rv-col { background:var(--sidebar-bg); }
+#reviewBar { background:var(--sidebar-bg); border-bottom-color:var(--section-line); }
+#reviewGrid { gap:0; padding:0; }
+#reviewGrid > .rv-col { border:0; border-radius:0; }
+#reviewGrid > .rv-col + .rv-col { border-left:1px solid var(--section-line); }
+#reviewSheet { padding:0; }
+
+/* Test24: align the sidebar and Export workspace at the header seam. */
+#previewHeader { box-shadow:inset 0 -1px var(--section-line); }
+[data-theme="light"] #controls { border-top:0; }
+#controls > #step1, #reviewBar { --workspace-inset:12px; padding-inline:var(--workspace-inset); }
+#reviewBar { padding-block:8px; align-items:center; }
+#reviewBar button { margin-block:0; }
 </style>
 </head>
 <body>
 <div id="app">
+<button id="panelOpen" type="button" title="Show the left panel" aria-label="Show the left panel">&raquo;</button>
   <section id="controls">
     <h3><span>EIF Editor</span>
-      <span class="hdrBtns">
-        <button id="themeBtn" type="button" title="Switch between light and dark mode" aria-label="Switch between light and dark mode">&#9728;</button>
-        <button id="settingsBtn" type="button" title="Settings: folder, API key and Excel status, centre mark" aria-label="Settings">&#9881;&#xFE0E;</button>
-        <button id="panelToggle" type="button" title="Hide the left panel" aria-label="Hide the left panel">&laquo;</button>
+      <span class="hdrBtns"><button id="settingsBtn" type="button" title="Settings: folder, API key and Excel status, centre mark" aria-label="Settings">&#9881;&#xFE0E;</button><button id="themeBtn" type="button" title="Toggle light and dark mode" aria-label="Toggle light and dark mode">&#9728;</button><button id="openGeoinfoBtn" type="button" class="mapIcon" title="Open in GeoInfo Map" aria-label="Open in GeoInfo Map"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 447 447"><circle cx="157" cy="190" r="67" fill="none" stroke="#5683B8" stroke-width="27.5"/><circle cx="294.5" cy="133.5" r="27.8" fill="none" stroke="#3B5E91" stroke-width="17.5"/><circle cx="260" cy="314.5" r="47" fill="none" stroke="#416597" stroke-width="18"/><g fill="#777"><circle cx="251" cy="222" r="8.5"/><circle cx="315" cy="189" r="8.5"/><circle cx="294" cy="248" r="8.5"/><circle cx="331" cy="231" r="8.5"/><circle cx="336" cy="281" r="8.5"/></g></svg></button><button id="openGoogleMapsBtn" type="button" class="mapIcon" title="Open in Google Maps" aria-label="Open in Google Maps"><svg class="mi mi-g" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1549"><defs><clipPath id="gmClip"><path d="M540 0A540 540 0 0 0 0 540C0 640 20 700 53 768C120 910 200 1030 300 1145C330 1190 370 1245 400 1295C500 1450 470 1549 540 1549C620 1549 610 1450 690 1290C800 1110 980 950 1030 780C1065 700 1080 620 1080 540A540 540 0 0 0 540 0Z"/></clipPath></defs><g clip-path="url(#gmClip)"><rect x="-10" y="-10" width="1100" height="1570" fill="#34A853"/><polygon points="53,768 380,405 700,665 300,1145 200,1145 0,900 0,768" fill="#FBBC04"/><polygon points="705,25 1020,290 1100,290 1100,-10 705,-10" fill="#4285F4"/><polygon points="705,25 1020,290 700,665 380,405" fill="#4285F4"/><polygon points="125,193 380,405 705,25 705,-10 110,-10" fill="#1A73E8"/><polygon points="-10,-10 125,193 380,405 53,768 -10,768" fill="#EA4335"/></g><circle cx="540" cy="540" r="207" fill="#fff"/></svg></button><button id="panelToggle" type="button" title="Hide the left panel" aria-label="Hide the left panel">&laquo;</button>
       </span>
     </h3>
 
@@ -421,7 +485,7 @@ iframe[hidden] { display:none !important; }
         <button id="eifDownBtn" class="eif-nav" title="Next EIF">&#9660;</button>
         <input id="eifNo" type="text" readonly hidden></div>
       <div id="currentEifName" hidden></div>
-      <div class="link-row coord-row" title="HK1980 grid: Easting / Northing"><span id="coordE"></span><span id="coordN"></span><span class="mapIcons"><button id="openGeoinfoBtn" type="button" class="mapIcon" title="Open in GeoInfo Map" aria-label="Open in GeoInfo Map"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 447 447"><circle cx="223.5" cy="223.5" r="215" fill="#fff"/><circle cx="157" cy="190" r="67" fill="none" stroke="#5683B8" stroke-width="27.5"/><circle cx="294.5" cy="133.5" r="27.8" fill="none" stroke="#3B5E91" stroke-width="17.5"/><circle cx="260" cy="314.5" r="47" fill="none" stroke="#416597" stroke-width="18"/><g fill="#777"><circle cx="251" cy="222" r="8.5"/><circle cx="315" cy="189" r="8.5"/><circle cx="294" cy="248" r="8.5"/><circle cx="331" cy="231" r="8.5"/><circle cx="336" cy="281" r="8.5"/></g></svg></button><button id="openGoogleMapsBtn" type="button" class="mapIcon" title="Open in Google Maps" aria-label="Open in Google Maps"><svg class="mi mi-g" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1549"><defs><clipPath id="gmClip"><path d="M540 0A540 540 0 0 0 0 540C0 640 20 700 53 768C120 910 200 1030 300 1145C330 1190 370 1245 400 1295C500 1450 470 1549 540 1549C620 1549 610 1450 690 1290C800 1110 980 950 1030 780C1065 700 1080 620 1080 540A540 540 0 0 0 540 0Z"/></clipPath></defs><g clip-path="url(#gmClip)"><rect x="-10" y="-10" width="1100" height="1570" fill="#34A853"/><polygon points="53,768 380,405 700,665 300,1145 200,1145 0,900 0,768" fill="#FBBC04"/><polygon points="705,25 1020,290 1100,290 1100,-10 705,-10" fill="#4285F4"/><polygon points="705,25 1020,290 700,665 380,405" fill="#4285F4"/><polygon points="125,193 380,405 705,25 705,-10 110,-10" fill="#1A73E8"/><polygon points="-10,-10 125,193 380,405 53,768 -10,768" fill="#EA4335"/></g><circle cx="540" cy="540" r="207" fill="#fff"/></svg></button></span></div>
+      <div class="link-row coord-row" title="HK1980 grid: Easting / Northing"><span id="coordE">E:</span><span id="coordN">N:</span></div>
     </div>
 
     <div class="gx-step" id="step2">
@@ -468,11 +532,11 @@ iframe[hidden] { display:none !important; }
     </div>
   </section>
   <section id="preview">
-    <div id="previewHeader">
-      <button id="panelOpen" type="button" title="Show the left panel" aria-label="Show the left panel">&raquo;</button>
+    <div id="previewHeader"><div id="layoutBrand"><img src="data:image/png;base64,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" alt=""><span>EIF Editor</span></div>
+      
       <div id="tabBar">
         <button class="tabBtn active" data-tab="3d">3D Map</button>
-        <button class="tabBtn" data-tab="review" title="Reference PDF, photo sheet and JSON on the map side by side, then export">Review + Export</button>
+        <button class="tabBtn" data-tab="review" title="Reference PDF, photo sheet and JSON on the map side by side, then export">Export</button>
       </div>
       <select id="pdfFileSelect" class="hidden" title="PDF files in the working folder matching this EIF"></select>
     </div>
@@ -2898,8 +2962,13 @@ function gxSavedTheme() { try { const t = localStorage.getItem('gxTheme'); retur
 function gxApplyTheme(t) {
   if (t !== 'light') t = 'dark';
   document.documentElement.setAttribute('data-theme', t);
-  const b = $('themeBtn');
-  if (b) { b.innerHTML = t === 'dark' ? '&#9728;' : '&#9790;'; b.title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'; }
+  const themeToggle = $('themeBtn');
+  if (themeToggle) {
+    const label = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    themeToggle.textContent = t === 'dark' ? '\u2600' : '\u263E';
+    themeToggle.title = label;
+    themeToggle.setAttribute('aria-label', label);
+  }
   try { localStorage.setItem('gxTheme', t); } catch (e) { /* storage unavailable */ }
 }
 /* Left panel: hide / show */
@@ -3049,7 +3118,7 @@ function gxEditCallout(g) {
       try { gxRestoreCallouts(); } catch (e) { console.warn(e); }
     }
     try { const x = eifList[eifIndex], f = v => { const n = parseFloat(v); return isFinite(n) ? n.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : ''; }; const f0 = v => { const n = parseFloat(v); return isFinite(n) ? Math.round(n).toLocaleString('en-US') : ''; };
-    $('coordE').textContent = x ? 'E:' + f0(x.E) : ''; $('coordN').textContent = x ? 'N:' + f0(x.N) : '';
+    $('coordE').textContent = x && f(x.E) ? 'E: ' + f(x.E) : 'E:'; $('coordN').textContent = x && f(x.N) ? 'N: ' + f(x.N) : 'N:';
     $('coordE').title = x ? 'E ' + f(x.E) : ''; $('coordN').title = x ? 'N ' + f(x.N) : ''; } catch (e) { /* ignore */ }
     gxRefresh();
     try { gxAuto3d(); } catch (e) { console.warn(e); }

@@ -2536,13 +2536,13 @@ async function psBuildPdf() {
    XL_COL_W, XL_ROW_H = the values written into the file for every column and row: the width is the shown width + 0.6 (fitted to your column test),
      the height is twice the shown one (found by testing on your Excel). If Excel shows other numbers, change these two. The photos and the
      callouts are placed with the SHOWN values. */
+const XL_COL_PX = 30;                          /* Book1 columns (stored 4.875, shown 4.5) are about 30 px wide in Excel; the photos and callouts are placed on this grid */
 const XL_COL_SHOWN = 4.5;
 const XL_ROW_H = 16.1, XL_ROWS = 60;
 const xlRowHeight = r => r <= 2 ? 18 : XL_ROW_H;
 const XL_BOOK1_COLUMNS = [[1, 41, 4.875], [42, 42, 4.875], [43, 43, 4.875], [44, 44, 20.625], [45, 60, 4.875], [61, 61, 14.25], [62, 62, 8.5], [63, 16384, 8.5]];
 const XL_K = xlColPxFor(XL_COL_SHOWN) / PT.colPitch;
 const XL_USAGE_CELL = 'F44';                    /* where the user writes the ground floor usage */
-const XL_COL_PX = 30;                          /* Book1 columns (stored 4.875, shown 4.5) are about 30 px wide in Excel; the photos and callouts are placed on this grid */
 function xlColPxFor(w) { return XL_COL_PX; }
 const xlColPx = xlColPxFor(XL_COL_SHOWN);
 const xlRowPx = r => xlRowHeight(r) * 96 / 72;

@@ -4,367 +4,37 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EIF</title>
+<link rel="preconnect" href="https://cesium.com" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://cdn.sheetjs.com" crossorigin>
 <link rel="icon" type="image/png" sizes="16x16" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACd0lEQVR42q2TP4hcZRTFf+f7vjf7JjtJlA0h2cXCNYQQSQIGE5ZFxfEPimksUiSRaATTBYuUQUREuwURRNjOQpu1tYzEQi1sVMQq/kGyIZp/ZtbdefPe++61mNkYay0uFy7cew7nniMAcIEcgJPvLCrGs7g/gdkcACGsIn3hOS/zyYUv793R3eWX3yyVyyXQWWJM5AbMmByAWEDOLfiyx+o8H71VgUscPx7Zsr9Q2/mMqV6fauCAgQIgJnDgBgTKbWL01+ee6hfY+LEJrKxkNWmJstenGtQggaKEBLhD0HgGEtWgpuz11aQlVlayeOndo3K+BjOcMaqEZwN3UhFpRw1KaZOPIwxCcLGQZHaOYko0FSDFIDCnU0TOH1vg8IO7qdrMifc+JaSIgXCHopCa0bmoA0++D74NR5KU6wbbqDj9zGFef+4IMQaePTjPYFTz1beXKbpTmE/Ed5tJoF2YEYKUq5pXnnqEh+d2sG92B7fWh1y5OeDmYJ0zjx/i4g+/8N3lq6RuR9kM0K4w/pLIGyMOzs/yxouPsbj3Adaqmr27Z9gyVZBipFNEll87hiTcfKwwEMCvoYDAP3j1ee6fLtk+XTKztUuv7FAWiUf3zNK0xpGHZnn71NPk9aGHmAC/FmJMl3JtLB6at/md9/HNz1dJMfD7nXV++uM2v924w+rtNa7cGvDr9T85sbCffXvmrG2dqHDp7hu7RbRsFtxdAOZODAG7h67G5vCgYMO6DR60EPn+4qoO9Hc2qXs0j4ZNdo/ZHHMnm036Zhltm5ummC6Umw/5+MLyv6ysstdnuOaAOYTNhAkm9ibQ3Sqv/rHy/xCm/xjnvwEv3UmdOmwtvgAAAABJRU5ErkJggg==">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
 <link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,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">
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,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">
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <link href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
-<script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
+<script defer src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<style>
-:root { --gap: 10px; --panel: 350px; }
-* { box-sizing: border-box; }
-html, body { width:100%; height:100%; margin:0; overflow:hidden; font-family:Arial,sans-serif; background:#111; color:#fff; }
-#app { width:100vw; height:100vh; display:flex; gap:var(--gap); padding:8px; overflow:hidden; }
-
-/* ===== Left Controls Panel ===== */
-#controls { flex:0 0 var(--panel); min-width:0; height:100%; overflow-y:auto; background:#050505; padding:10px; border:1px solid #444; border-radius:5px; font-size:11px; }
-#controls h3 { margin:0 0 6px; font-size:14px; }
-#controls label { display:block; margin-top:4px; line-height:1.15; }
-#controls input, #controls button { width:100%; margin-top:2px; font-size:11px; padding:3px 4px; }
-#controls input { height:24px; }
-#controls button { height:25px; cursor:pointer; }
-#controls input[type="file"] { padding:2px; height:auto; font-size:10px; }
-hr { border:0; border-top:1px solid #555; margin:7px 0; }
-.row { display:flex; gap:5px; margin-top:4px; align-items:end; }
-.row > label { flex:1; margin-top:0 !important; }
-.eif-row { display:flex; gap:4px; align-items:center; margin-top:2px; }
-.eif-row input { flex:1; margin-top:0 !important; }
-.eif-lbl { flex:0 0 auto; font-size:11px; color:#ccc; white-space:nowrap; }
-.eif-nav { flex:0 0 26px; width:26px !important; padding:0 !important; }
-#currentEifName { min-height:15px; margin-top:3px; font-size:11px; font-weight:bold; color:#eee; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.link-row { display:flex; gap:5px; margin-top:4px; }
-.link-row button { flex:1; }
-/* How-to guide and Excel status */
-#guide { margin-top:4px; background:#111; border:1px solid #333; border-radius:3px; padding:4px 6px; font-size:10px; line-height:1.4; color:#ccc; }
-#guide summary { cursor:pointer; font-weight:bold; font-size:11px; color:#ffeb3b; }
-#guide ol { margin:4px 0 2px; padding-left:16px; }
-#guide li { margin-top:3px; }
-#guide ul { margin:2px 0 0; padding-left:12px; }
-#guide b { color:#eee; }
-#excelStatus { margin-top:4px; padding:4px 6px; border:1px solid #444; border-left-width:4px; border-radius:3px; background:#101010; font-size:10px; line-height:1.35; color:#bbb; overflow-wrap:anywhere; }
-#excelStatus.ok { border-left-color:#2e7d32; }
-#excelStatus.bad { border-left-color:#c62828; }
-#excelStatus.busy, #excelStatus.warn { border-left-color:#f9a825; }
-#excelStatus .xs-entry + .xs-entry { margin-top:4px; padding-top:4px; border-top:1px solid #2a2a2a; }
-#excelStatus .xs-badge { font-weight:bold; margin-right:5px; }
-#excelStatus .xs-badge.ok { color:#81c784; }
-#excelStatus .xs-badge.bad { color:#ff8a80; }
-#excelStatus .xs-badge.busy { color:#ffeb3b; }
-#excelStatus .xs-warn { color:#ffcc80; }
-#status { margin-top:5px; min-height:15px; color:#ffeb3b; line-height:1.2; }
-
-/* 3D Cartesian controls */
-.cartesian-row { display:flex; gap:4px; margin-top:4px; }
-.cartesian-row label { flex:1; margin-top:0 !important; }
-.cartesian-row input { height:22px; font-size:10px; }
-.preset-row { display:flex; gap:3px; margin-top:4px; }
-.preset-row button { flex:1; height:22px; font-size:10px; padding:0 2px; }
-
-/* ===== Load 3D button highlight (tells the user to click it first) =====
+<script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>:root { --gap: 10px; --panel: 350px; }* { box-sizing: border-box; }html, body { width:100%; height:100%; margin:0; overflow:hidden; font-family:Arial,sans-serif; background:#111; color:#fff; }#app { width:100vw; height:100vh; display:flex; gap:var(--gap); padding:8px; overflow:hidden; }/* ===== Left Controls Panel ===== */#controls { flex:0 0 var(--panel); min-width:0; height:100%; overflow-y:auto; background:#050505; padding:10px; border:1px solid #444; border-radius:5px; font-size:11px; }#controls h3 { margin:0 0 6px; font-size:14px; }#controls label { display:block; margin-top:4px; line-height:1.15; }#controls input, #controls button { width:100%; margin-top:2px; font-size:11px; padding:3px 4px; }#controls input { height:24px; }#controls button { height:25px; cursor:pointer; }#controls input[type="file"] { padding:2px; height:auto; font-size:10px; }hr { border:0; border-top:1px solid #555; margin:7px 0; }.row { display:flex; gap:5px; margin-top:4px; align-items:end; }.row > label { flex:1; margin-top:0 !important; }.eif-row { display:flex; gap:4px; align-items:center; margin-top:2px; }.eif-row input { flex:1; margin-top:0 !important; }.eif-nav { flex:0 0 26px; width:26px !important; padding:0 !important; }#currentEifName { min-height:15px; margin-top:3px; font-size:11px; font-weight:bold; color:#eee; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }.link-row { display:flex; gap:5px; margin-top:4px; }.link-row button { flex:1; }/* How-to guide and Excel status */#guide { margin-top:4px; background:#111; border:1px solid #333; border-radius:3px; padding:4px 6px; font-size:10px; line-height:1.4; color:#ccc; }#guide summary { cursor:pointer; font-weight:bold; font-size:11px; color:#ffeb3b; }#guide ol { margin:4px 0 2px; padding-left:16px; }#guide li { margin-top:3px; }#guide ul { margin:2px 0 0; padding-left:12px; }#guide b { color:#eee; }#excelStatus { margin-top:4px; padding:4px 6px; border:1px solid #444; border-left-width:4px; border-radius:3px; background:#101010; font-size:10px; line-height:1.35; color:#bbb; overflow-wrap:anywhere; }#excelStatus.ok { border-left-color:#2e7d32; }#excelStatus.bad { border-left-color:#c62828; }#excelStatus.busy, #excelStatus.warn { border-left-color:#f9a825; }#excelStatus .xs-entry + .xs-entry { margin-top:4px; padding-top:4px; border-top:1px solid #2a2a2a; }#excelStatus .xs-badge { font-weight:bold; margin-right:5px; }#excelStatus .xs-badge.ok { color:#81c784; }#excelStatus .xs-badge.bad { color:#ff8a80; }#excelStatus .xs-badge.busy { color:#ffeb3b; }#excelStatus .xs-warn { color:#ffcc80; }#status { margin-top:5px; min-height:15px; color:#ffeb3b; line-height:1.2; }/* 3D Cartesian controls */.preset-row { display:flex; gap:3px; margin-top:4px; }.preset-row button { flex:1; height:22px; font-size:10px; padding:0 2px; }/* ===== Load 3D button highlight (tells the user to click it first) =====
    The script removes the highlight after the first click.
    OPTION A (active): muted blue fill, the same blue as the active tab.
    OPTION B (switched off): adds a slow soft glow on top of option A.
    To use B: delete the first and the last line of the OPTION B block below. Those two lines are what
-   switch it off. Plain HTML comments do not work inside CSS, so this block uses CSS comments. */
-#controls #load3dBtn.needs-load { background:#0d47a1; border:1px solid #1565c0; color:#fff; }
-#controls #load3dBtn.needs-load:hover { background:#1565c0; }
-/* OPTION B is OFF. To switch it on, delete this whole comment line and the last line of this block (the one ending in the closing mark).
+   switch it off. Plain HTML comments do not work inside CSS, so this block uses CSS comments. */#controls #load3dBtn.needs-load { background:#0d47a1; border:1px solid #1565c0; color:#fff; }#controls #load3dBtn.needs-load:hover { background:#1565c0; }/* OPTION B is OFF. To switch it on, delete this whole comment line and the last line of this block (the one ending in the closing mark).
 @keyframes load3dGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(66,133,244,0); } 50% { box-shadow: 0 0 7px 2px rgba(66,133,244,0.55); } }
 #controls #load3dBtn.needs-load { animation: load3dGlow 2.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { #controls #load3dBtn.needs-load { animation: none; } }
-end of option B (delete this line too) */
-
-/* ===== Right Preview Area ===== */
-#preview { flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; overflow:hidden; }
-#previewHeader { height:30px; margin:0; padding:0 6px; font-size:13px; background:#222; border-radius:4px 4px 0 0; display:flex; align-items:center; gap:8px; flex:0 0 30px; }
-#previewHeader .title { font-weight:bold; white-space:nowrap; margin-right:4px; }
-#tabBar { display:flex; gap:0; flex:1; min-width:0; height:24px; }
-.tabBtn { flex:1; height:24px; border:1px solid #555; background:#2a2a2a; color:#ccc; font-size:11px; cursor:pointer; border-radius:3px; margin-right:3px; padding:0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tabBtn:last-of-type { margin-right:0; }
-.tabBtn.active { background:#0d47a1; color:#fff; font-weight:bold; border-color:#1565c0; }
-.tabBtn:hover:not(.active) { background:#333; }
-#shotWrap { display:flex; align-items:center; gap:5px; flex:0 0 auto; margin-left:6px; }
-#screenshotBtn, #resetViewBtn { height:24px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; }
-#screenshotBtn:hover, #resetViewBtn:hover { background:#444; }
-#shotMsg { font-size:11px; color:#81c784; min-width:48px; white-space:nowrap; }
-#basemapSelect, #pdfFileSelect { height:24px; font-size:10px; max-width:180px; background:#2a2a2a; color:#eee; border:1px solid #555; border-radius:3px; margin-left:4px; }
-#basemapSelect.hidden, #pdfFileSelect.hidden { display:none; }
-#folderStatus, #apiKeyStatus, #jsonFolderStatus { font-size:10px; color:#888; margin-top:2px; line-height:1.3; overflow-wrap:anywhere; }
-
-/* Map area - all tabs share this container */
-#mapArea { flex:1; min-height:0; width:100%; position:relative; border:1px solid #444; background:#000; overflow:hidden; }
-#cesiumContainer, #googleFrame, #pdfFrame, #geoinfoContainer, #masterBatchPane, #photoPane { position:absolute; inset:0; width:100%; height:100%; border:0; display:none; }
-#cesiumContainer.active, #googleFrame.active, #pdfFrame.active, #geoinfoContainer.active, #masterBatchPane.active { display:block; }
-#pdfFrame { background:#2a2a2a; }
-#geoinfoContainer .maplibregl-map { width:100%; height:100%; }
-.maplibregl-ctrl-attrib a[href*="maplibre.org"] { display:none !important; }
-
-/* Drawing */
-#geoinfoContainer.drawing { cursor: crosshair; }
-#drawHint { font-size:10px; color:#aaa; margin-top:3px; line-height:1.3; }
-.drawModeBtn.active { background:#0d47a1 !important; color:#fff !important; font-weight:bold; }
-
-/* ===== Master Batch table (inside Data tab) ===== */
-#masterBatchPane { display:none; flex-direction:column; background:#050505; }
-#masterBatchPane.active { display:flex; }
-#masterBatchHeader { padding:5px 10px; font-size:13px; font-weight:bold; background:#222; border-bottom:1px solid #444; display:flex; align-items:center; gap:10px; flex:0 0 auto; flex-wrap:wrap; }
-#masterBatchHeader .mb-title { white-space:nowrap; }
-#masterBatchHeader .mb-info { font-size:11px; color:#ffeb3b; font-weight:normal; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:100px; }
-#masterBatchHeader .mb-filter { display:flex; align-items:center; gap:4px; font-size:11px; font-weight:normal; white-space:nowrap; }
-#masterBatchHeader .mb-filter select { height:22px; font-size:10px; background:#2a2a2a; color:#eee; border:1px solid #555; border-radius:3px; max-width:120px; }
-#masterBatchHeader button { height:22px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; flex:0 0 auto; }
-#masterBatchHeader button:hover { background:#444; }
-.eif-row select { flex:1; margin-top:0 !important; height:24px; font-size:11px; background:#1a1a1a; color:#8f8; border:1px solid #3a5a3a; border-radius:3px; padding:2px; }
-.eif-row select:focus { outline:none; border-color:#6f6; }
-#masterBatchTableWrap { flex:1; overflow:auto; position:relative; display:flex; flex-direction:column; gap:2px; padding:2px; }
-.mb-section { flex:0 0 auto; }
-.mb-table { border-collapse:collapse; font-size:10px; width:100%; table-layout:fixed; }
-.mb-table th { background:#1a3a5c; color:#fff; padding:4px 3px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border:1px solid #2a4a6c; }
-.mb-table th.editable-h { background:#2a5a2a; }
-.mb-table td { padding:2px 3px; border:1px solid #333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.mb-table td.readonly { background:#1a1a1a; color:#999; }
-.mb-table td.editable { background:#0a1a0a; }
-.mb-table td input, .mb-table td select { width:100%; border:1px solid #3a5a3a; background:#0a1a0a; color:#8f8; font-size:10px; padding:2px 3px; box-sizing:border-box; }
-.mb-table td input:focus, .mb-table td select:focus { outline:none; border-color:#6f6; background:#0a2a0a; }
-.mb-table td.empty-msg { text-align:center; color:#777; padding:20px; font-size:12px; }
-
-/* ===== Photo Sheet tab (experimental) ===== */
-#photoPane { flex-direction:column; background:#050505; }
-#photoPane.active { display:flex; }
-#photoHeader { padding:5px 10px; font-size:13px; font-weight:bold; background:#222; border-bottom:1px solid #444; display:flex; align-items:center; gap:8px; flex:0 0 auto; flex-wrap:wrap; }
-#photoHeader .mb-info { font-size:11px; color:#ffeb3b; font-weight:normal; flex:1; min-width:80px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#photoHeader label { font-size:11px; font-weight:normal; display:flex; align-items:center; gap:3px; white-space:nowrap; }
-#photoHeader button { height:22px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; }
-#photoHeader button:hover { background:#444; }
-#photoHeader button.primary { background:#0d47a1; border-color:#1565c0; }
-#psSlots { flex:1; overflow:auto; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; padding:8px; align-content:start; }
-.ps-slot { background:#151515; border:1px solid #333; border-radius:4px; padding:6px; display:flex; flex-direction:column; gap:4px; min-width:0; }
-.ps-slot-head { font-size:11px; font-weight:bold; color:#ccc; display:flex; justify-content:space-between; }
-.ps-slot-head span:last-child { color:#888; font-weight:normal; }
-.ps-fields { display:grid; grid-template-columns:auto 1fr auto 1fr; gap:3px 5px; font-size:10px; color:#aaa; align-items:center; }
-.ps-fields input { width:100%; height:20px; font-size:10px; background:#0a0a0a; color:#eee; border:1px solid #444; border-radius:2px; padding:1px 3px; }
-.ps-img { height:150px; background:#000; border:1px dashed #444; display:flex; align-items:center; justify-content:center; overflow:hidden; color:#666; font-size:10px; text-align:center; }
-.ps-img img { max-width:100%; max-height:100%; object-fit:contain; }
-.ps-img.filled { border-style:solid; }
-.ps-btns { display:flex; gap:4px; }
-.ps-btns button { flex:1; height:22px; font-size:10px; cursor:pointer; border:1px solid #555; background:#2a2a2a; color:#eee; border-radius:3px; padding:0 3px; }
-.ps-btns button:hover { background:#3a3a3a; }
-.ps-btns button.narrow { flex:0 0 26px; }
-
-#previewHint { height:22px; padding:3px 6px; font-size:11px; color:#bbb; background:#222; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 0 22px; }
-
-@media (max-width: 900px) {
+end of option B (delete this line too) *//* ===== Right Preview Area ===== */#preview { flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; overflow:hidden; }#previewHeader { height:30px; margin:0; padding:0 6px; font-size:13px; background:#222; border-radius:4px 4px 0 0; display:flex; align-items:center; gap:8px; flex:0 0 30px; }#previewHeader .title { font-weight:bold; white-space:nowrap; margin-right:4px; }#tabBar { display:flex; gap:0; flex:1; min-width:0; height:24px; }.tabBtn { flex:1; height:24px; border:1px solid #555; background:#2a2a2a; color:#ccc; font-size:11px; cursor:pointer; border-radius:3px; margin-right:3px; padding:0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }.tabBtn:last-of-type { margin-right:0; }.tabBtn.active { background:#0d47a1; color:#fff; font-weight:bold; border-color:#1565c0; }.tabBtn:hover:not(.active) { background:#333; }#screenshotBtn, #resetViewBtn { height:24px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; }#screenshotBtn:hover, #resetViewBtn:hover { background:#444; }#shotMsg { font-size:11px; color:#81c784; min-width:48px; white-space:nowrap; }#basemapSelect, #pdfFileSelect { height:24px; font-size:10px; max-width:180px; background:#2a2a2a; color:#eee; border:1px solid #555; border-radius:3px; margin-left:4px; }#basemapSelect.hidden, #pdfFileSelect.hidden { display:none; }#folderStatus, #apiKeyStatus, #jsonFolderStatus { font-size:10px; color:#888; margin-top:2px; line-height:1.3; overflow-wrap:anywhere; }/* Map area - all tabs share this container */#mapArea { flex:1; min-height:0; width:100%; position:relative; border:1px solid #444; background:#000; overflow:hidden; }#cesiumContainer, #googleFrame, #pdfFrame, #geoinfoContainer, #masterBatchPane, #photoPane { position:absolute; inset:0; width:100%; height:100%; border:0; display:none; }#cesiumContainer.active, #googleFrame.active, #pdfFrame.active, #geoinfoContainer.active, #masterBatchPane.active { display:block; }#pdfFrame { background:#2a2a2a; }#geoinfoContainer .maplibregl-map { width:100%; height:100%; }.maplibregl-ctrl-attrib a[href*="maplibre.org"] { display:none !important; }/* Drawing */#geoinfoContainer.drawing { cursor: crosshair; }#drawHint { font-size:10px; color:#aaa; margin-top:3px; line-height:1.3; }.drawModeBtn.active { background:#0d47a1 !important; color:#fff !important; font-weight:bold; }/* ===== Master Batch table (inside Data tab) ===== */#masterBatchPane { display:none; flex-direction:column; background:#050505; }#masterBatchPane.active { display:flex; }#masterBatchHeader { padding:5px 10px; font-size:13px; font-weight:bold; background:#222; border-bottom:1px solid #444; display:flex; align-items:center; gap:10px; flex:0 0 auto; flex-wrap:wrap; }#masterBatchHeader .mb-title { white-space:nowrap; }#masterBatchHeader .mb-info { font-size:11px; color:#ffeb3b; font-weight:normal; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:100px; }#masterBatchHeader .mb-filter { display:flex; align-items:center; gap:4px; font-size:11px; font-weight:normal; white-space:nowrap; }#masterBatchHeader .mb-filter select { height:22px; font-size:10px; background:#2a2a2a; color:#eee; border:1px solid #555; border-radius:3px; max-width:120px; }#masterBatchHeader button { height:22px; padding:0 8px; font-size:11px; cursor:pointer; border:1px solid #555; background:#333; color:#eee; border-radius:3px; white-space:nowrap; flex:0 0 auto; }#masterBatchHeader button:hover { background:#444; }.eif-row select { flex:1; margin-top:0 !important; height:24px; font-size:11px; background:#1a1a1a; color:#8f8; border:1px solid #3a5a3a; border-radius:3px; padding:2px; }.eif-row select:focus { outline:none; border-color:#6f6; }#masterBatchTableWrap { flex:1; overflow:auto; position:relative; display:flex; flex-direction:column; gap:2px; padding:2px; }.mb-section { flex:0 0 auto; }.mb-table { border-collapse:collapse; font-size:10px; width:100%; table-layout:fixed; }.mb-table th { background:#1a3a5c; color:#fff; padding:4px 3px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border:1px solid #2a4a6c; }.mb-table th.editable-h { background:#2a5a2a; }.mb-table td { padding:2px 3px; border:1px solid #333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }.mb-table td.readonly { background:#1a1a1a; color:#999; }.mb-table td.editable { background:#0a1a0a; }.mb-table td input, .mb-table td select { width:100%; border:1px solid #3a5a3a; background:#0a1a0a; color:#8f8; font-size:10px; padding:2px 3px; box-sizing:border-box; }.mb-table td input:focus, .mb-table td select:focus { outline:none; border-color:#6f6; background:#0a2a0a; }.mb-table td.empty-msg { text-align:center; color:#777; padding:20px; font-size:12px; }/* ===== Photo Sheet tab (experimental) ===== */#psSlots { flex:1; overflow:auto; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; padding:8px; align-content:start; }#previewHint { height:22px; padding:3px 6px; font-size:11px; color:#bbb; background:#222; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 0 22px; }@media (max-width: 900px) {
   :root { --panel: 240px; }
   #controls { font-size:10px; }
   .tabBtn { font-size:10px; }
-}
-/* View buttons use the same colours as their sight lines: Ground red, Overview yellow, Catchment green */
-#controls #camGroundBtn   { background:rgb(255,0,0);   color:#fff; border:1px solid #ff8a80; }
-#controls #camOverviewBtn { background:rgb(255,255,0); color:#000; border:1px solid #fff59d; }
-#controls #camCatchBtn    { background:rgb(0,176,80);  color:#fff; border:1px solid #81c784; }
-#controls .vbtn.sel { outline:2px solid #fff; outline-offset:1px; font-weight:bold; }
-#controls .vbtn.na  { opacity:.4; }
-/* Centre mark: four arrows pointing at the middle of the 3D view. A page layer, so the Screenshot (canvas only) never contains it. */
-#centerMark { position:absolute; left:50%; top:50%; width:120px; height:120px; transform:translate(-50%,-50%); pointer-events:none; display:none; z-index:5; opacity:.5; }
-#cesiumContainer.active ~ #centerMark:not(.off) { display:block; }
-/* Ground floor usage box under the Export button: yellow while it is empty, so the user knows it has to be filled */
-#groundUsageBox { margin-top:4px; padding:3px 4px; border:1px solid #555; border-radius:3px; }
-#groundUsageBox label { margin-top:0; font-size:10px; color:#ccc; }
-#groundUsageBox.need { border-color:#ffeb3b; background:#2a2600; }
-#groundUsageBox.need label { color:#ffeb3b; font-weight:bold; }
-#groundUsageBox.na { display:none; }
-
-/* ===== Test3: themes, steps, equal spacing ===== */
-:root, [data-theme="dark"] { --gap:12px; --panel:280px; --bg:#0D1210; --surface:#1E2622; --surface2:#394740; --text:#E6EBE9; --muted:#98B6A7; --border:#576A61; --accent:#05B084; --on-accent:#001910; --ok:#08DBA5; --warn:#F5C451; --bad:#FF8A80; --input:#0D1210; --hint:#2B3732; }
-[data-theme="light"] { --bg:#E6EBE9; --surface:#F1EDEA; --surface2:#FFFFFF; --text:#1B1715; --muted:#5E554D; --border:#D3C3B6; --accent:#015A84; --on-accent:#FFFFFF; --ok:#038764; --warn:#8A5A00; --bad:#B3261E; --input:#FFFFFF; --hint:#BADFCD; }
-
-html, body { background:var(--bg); color:var(--text); font-family:"Segoe UI", Arial, sans-serif; }
-#app { width:100%; height:100%; padding:var(--gap); gap:var(--gap); }
-#controls { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:12px; }
-#controls h3 { display:flex; justify-content:space-between; align-items:center; font-size:16px; margin:0 0 8px; }
-#controls h3 select { width:auto; margin:0; }
-#controls input, #controls select, #controls button { background:var(--input); color:var(--text); border:1px solid var(--border); border-radius:7px; font-size:12px; padding:5px 7px; }
-#controls input, #controls select { height:28px; width:100%; margin-top:3px; }
-#controls button { height:28px; width:100%; margin-top:3px; background:var(--surface2); cursor:pointer; }
-#controls button:hover { filter:brightness(1.15); }
-#controls input[type="file"] { height:auto; padding:3px; font-size:11px; }
-#controls .eif-nav { width:30px; flex:0 0 30px; padding:0; }
-#controls .gx-primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-#controls label { color:var(--muted); }
-#controls #camGroundBtn   { background:rgb(255,0,0);   color:#fff; border:1px solid #ff8a80; }
-#controls #camOverviewBtn { background:rgb(255,235,0); color:#000; border:1px solid #fff59d; }
-#controls #camCatchBtn    { background:rgb(0,176,80);  color:#fff; border:1px solid #81c784; }
-#controls #load3dBtn.needs-load { background:var(--accent); border-color:var(--accent); color:#fff; }
-#controls .vbtn { position:relative; font-weight:600; }
-#controls .vbtn.done::after { content:"\2713"; position:absolute; top:-7px; right:-5px; width:18px; height:18px; border-radius:50%; background:var(--ok); color:#fff; font-size:11px; line-height:18px; text-align:center; box-shadow:0 0 0 2px var(--surface); animation:gxPop .35s ease-out; }
-@keyframes gxPop { 0% { transform:scale(0); } 70% { transform:scale(1.35); } 100% { transform:scale(1); } }
-.gx-step { margin-top:10px; border:1px solid var(--border); border-radius:12px; padding:9px; background:var(--surface2); }
-.gx-h { display:flex; align-items:center; gap:7px; font-weight:700; font-size:13px; margin-bottom:4px; }
-.gx-n { width:20px; height:20px; border-radius:50%; background:var(--accent); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:11px; }
-.gx-lbl { font-size:11px; color:var(--muted); }
-.gx-sub { margin-top:8px; font-weight:700; font-size:11px; color:var(--text); }
-.gx-note { font-size:10px; color:var(--muted); margin-top:3px; line-height:1.35; }
-.gx-inline button { width:auto; padding:0 12px; }
-.gx-views { gap:6px; }
-#guide { background:var(--surface2); border:1px solid var(--border); border-radius:12px; color:var(--text); padding:6px 9px; }
-#guide summary { color:var(--text); font-size:12px; }
-#guide b { color:var(--text); }
-#guide ol { padding-left:16px; }
-#guideStatus { margin-top:4px; }
-#guideStatus > div { font-size:10px; color:var(--muted); line-height:1.4; margin-top:3px; overflow-wrap:anywhere; }
-#excelStatus { background:var(--hint); border-color:var(--border); color:var(--muted); }
-#currentEifName { color:var(--text); }
-#gxChecklist { margin-top:6px; font-size:11px; color:var(--muted); }
-#gxChecklist b.ok { color:var(--ok); }
-#shotMsg { font-size:11px; color:var(--ok); min-height:14px; margin-top:3px; }
-#groundUsageBox { border:1px solid var(--border); background:var(--input); }
-#groundUsageBox.need { border-color:var(--warn); background:var(--hint); }
-#groundUsageBox.need label { color:var(--warn); }
-#exportMsg { margin-top:5px; font-size:11px; line-height:1.35; color:var(--ok); overflow-wrap:anywhere; }
-#exportMsg.warn { color:var(--warn); }
-#gxProgText { margin-top:8px; font-size:11px; font-weight:600; color:var(--text); }
-#gxBar { height:8px; background:var(--input); border:1px solid var(--border); border-radius:6px; overflow:hidden; margin-top:4px; }
-#gxBar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--ok)); transition:width .6s; }
-#panelMapHost { margin-top:4px; }
-#panelMapHost #geoinfoContainer { position:relative; inset:auto; display:block; width:100%; height:230px; border-radius:9px; overflow:hidden; border:1px solid var(--border); }
-#reviewMapHost #geoinfoContainer { position:relative; inset:auto; display:block; width:100%; height:100%; }
-#basemapSelect { margin-top:6px; }
-#status { margin-top:10px; color:var(--warn); font-size:11px; line-height:1.3; }
-#preview { background:var(--surface); border:1px solid var(--border); border-radius:12px; }
-#previewHeader { height:40px; flex:0 0 40px; background:var(--surface); border-bottom:1px solid var(--border); border-radius:12px 12px 0 0; padding:0 10px; color:var(--text); }
-#previewHeader .title { font-size:14px; }
-#tabBar { height:28px; gap:4px; }
-.tabBtn { height:28px; border:1px solid var(--border); background:var(--surface2); color:var(--muted); border-radius:16px; font-size:12px; margin-right:0; }
-.tabBtn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
-.tabBtn:hover:not(.active) { background:var(--hint); }
-#pdfFileSelect { height:28px; background:var(--input); color:var(--text); border:1px solid var(--border); border-radius:7px; }
-#mapArea { border:0; background:var(--bg); }
-#previewHint { background:var(--surface); color:var(--muted); border-top:1px solid var(--border); border-radius:0 0 12px 12px; height:26px; flex:0 0 26px; line-height:18px; }
-#centerMark.glow { opacity:1; filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 20px #ff1744); }
-#centerMark { transition:opacity .2s, filter .2s; }
-#gxFlash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:12; }
-#gxFlash.go { animation:gxFlash .35s ease-out; }
-@keyframes gxFlash { 0% { opacity:.85; } 100% { opacity:0; } }
-#gxConf { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:13; }
-.gx-cf { position:absolute; top:-14px; width:8px; height:12px; animation:gxFall 1.9s ease-in forwards; }
-@keyframes gxFall { to { transform:translateY(110vh) rotate(720deg); opacity:.85; } }
-#gxToast { position:absolute; top:12px; right:12px; z-index:14; max-width:60%; padding:8px 14px; border-radius:10px; font-size:13px; font-weight:600; color:#fff; background:#16a34a; box-shadow:0 4px 14px rgba(0,0,0,.35); opacity:0; transform:translateY(-8px); transition:opacity .2s, transform .2s; pointer-events:none; }
-#gxToast.show { opacity:1; transform:none; }
-#gxToast.warn { background:#b45309; }
-#gxToast.bad { background:#b91c1c; }
-/* Photo Sheet: the page as exported */
-#photoPane { background:var(--bg); }
-#photoHeader { background:var(--surface); color:var(--text); border-bottom:1px solid var(--border); }
-#photoHeader .mb-info { color:var(--muted); }
-#photoHeader button { background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:7px; height:26px; }
-#psPagesWrap { flex:1; min-height:0; overflow:auto; padding:14px; }
-#psPages { display:flex; flex-direction:column; align-items:center; gap:16px; }
-.psBox { position:relative; box-shadow:0 4px 18px rgba(0,0,0,.4); background:#fff; flex:0 0 auto; }
-.psPage { position:absolute; left:0; top:0; width:595.28px; height:841.89px; background:#fff; color:#000; transform-origin:0 0; font-family:"Times New Roman","Liberation Serif",Times,serif; overflow:hidden; }
-.psPage .psFr { position:absolute; background:#000; }
-.psPage .psT { position:absolute; white-space:nowrap; line-height:1; }
-.psPage .psF[contenteditable] { outline:none; border-bottom:1px dotted #99a; cursor:text; min-width:10px; }
-.psPage .psF[contenteditable]:focus { background:#fff8c4; }
-.psPage img.psPh { position:absolute; display:block; }
-.psPage .psEmpty { position:absolute; border:1px dashed #889; color:#889; font:12px Arial,sans-serif; display:flex; align-items:center; justify-content:center; text-align:center; background:#f4f6fa; }
-.psPage svg.psCo { position:absolute; left:0; top:0; width:595.28px; height:841.89px; overflow:visible; }
-.psPage svg.psCo .coBox { cursor:move; }
-.psPage svg.psCo .coTip { cursor:grab; fill:transparent; }
-.hideTips svg.psCo .coTipG { display:none; }
-/* Review */
-#reviewPane { position:absolute; inset:0; display:none; flex-direction:column; background:var(--bg); }
-#reviewPane.active { display:flex; }
-#reviewBar { display:flex; gap:12px; align-items:center; padding:7px 12px; background:var(--surface); border-bottom:1px solid var(--border); font-size:13px; font-weight:700; }
-#reviewSummary { font-size:11px; font-weight:400; color:var(--muted); }
-#reviewGrid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:var(--gap); padding:var(--gap); }
-.rv-col { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
-.rv-h { padding:6px 10px; font-size:12px; font-weight:700; border-bottom:1px solid var(--border); }
-.rv-h span { font-weight:400; color:var(--muted); font-size:10px; margin-left:6px; }
-#reviewPdf { flex:1; width:100%; border:0; background:#2a2a2a; }
-#reviewMapHost { flex:1; min-height:0; position:relative; }
-#reviewSheet { flex:1; overflow:auto; padding:8px; display:flex; flex-direction:column; align-items:center; gap:10px; }
-
-/* ===== Test4: icon theme switch, retractable panel, 3D alternatives, review ===== */
-#themeBtn, #panelToggle { width:auto !important; height:30px; min-width:34px; margin:0 !important; padding:0 9px !important; font-size:16px; line-height:1; border-radius:8px; background:var(--surface2); color:var(--text); border:1px solid var(--border); cursor:pointer; }
-#panelToggle { flex:0 0 auto; }
-#themeBtn:hover, #panelToggle:hover { filter:brightness(1.2); }
-#controls { transition:flex-basis .25s ease, padding .25s ease, opacity .2s ease; }
-#app.collapsed #controls { flex:0 0 0 !important; padding:0 !important; border-width:0 !important; opacity:0; overflow:hidden; pointer-events:none; margin-right:calc(-1 * var(--gap)); }
-iframe[hidden] { display:none !important; }
-#previewHint { display:none !important; }
-#reviewBar { gap:12px; }
-#reviewBar #reviewSummary { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#reviewExportMsg { font-size:11px; font-weight:400; color:var(--ok); max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#reviewBar button { height:28px; padding:0 14px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
-.psPage svg.psCo .coEd { cursor:text; }
-.psPage svg.psCo .coDel { cursor:pointer; }
-.psPage input.coEdit { position:absolute; box-sizing:border-box; border:1.5px solid #2563eb; background:#fff; color:#000; font:10px Arial,Helvetica,sans-serif; padding:0 6px; outline:none; z-index:5; }
-.hideTips svg.psCo .coDel { display:none; }
-
-/* ===== Test5: Figma palette details, upload icon, coordinates ===== */
-#controls .gx-primary, .tabBtn.active, #reviewBar button, #controls #load3dBtn.needs-load, .gx-n { color:var(--on-accent); }
-#controls .vbtn.done::after { color:var(--on-accent); }
-#gxToast { background:#038764; }
-.xs-badge.ok { color:var(--ok) !important; } .xs-badge.bad { color:var(--bad) !important; } .xs-badge.busy, .xs-warn { color:var(--warn) !important; }
-#excelStatus { border-color:var(--border); background:var(--input); color:var(--muted); }
-#excelStatus.ok { border-left-color:var(--ok); } #excelStatus.bad { border-left-color:var(--bad); } #excelStatus.warn, #excelStatus.busy { border-left-color:var(--warn); }
-#controls label.upBtn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 40px; width:40px; height:30px; margin:0; padding:0; border:1px solid var(--border); border-radius:8px; background:var(--surface2); color:var(--text); cursor:pointer; }
-#controls label.upBtn:hover { border-color:var(--accent); color:var(--accent); }
-#controls label.upBtn.loaded { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
-#coordText { margin-top:6px; font:600 12px "Consolas","Menlo",monospace; font-variant-numeric:tabular-nums; color:var(--text); white-space:pre; }
-#coordText:empty { display:none; }
-.rv-h { display:none; }
-#reviewBar { justify-content:flex-end; }
-#gxBar { margin-top:8px; }
-#folderStatus:empty, #apiKeyStatus:empty { display:none; }
-
-/* ===== Test6: coordinates aligned with the two link buttons ===== */
-.coord-row { margin-top:6px; }
-.coord-row span { flex:1; min-width:0; text-align:center; font:600 12px "Consolas","Menlo",monospace; font-variant-numeric:tabular-nums; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-
-/* ===== Test8: tighter Capture card ===== */
-#shotMsg { display:none; }
-#step3 { padding-bottom:7px; }
-#step3 .link-row { margin-top:2px; }
-
-/* ===== Test9: header buttons, settings popover, ongoing marker ===== */
-#controls h3 .hdrBtns { display:flex; gap:6px; align-items:center; }
-#themeBtn, #panelToggle, #settingsBtn, #panelOpen { width:auto !important; height:30px; min-width:34px; margin:0 !important; padding:0 9px !important; font-size:16px; line-height:1; border-radius:8px; background:var(--surface2); color:var(--text); border:1px solid var(--border); cursor:pointer; }
-#themeBtn:hover, #panelToggle:hover, #settingsBtn:hover, #panelOpen:hover { filter:brightness(1.2); }
-#settingsBtn { position:relative; }
-#settingsBtn.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
-#settingsBtn.alert::after { content:""; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#FF8A1F; box-shadow:0 0 0 2px var(--surface); }
-#panelOpen { display:none; flex:0 0 auto; }
-#app.collapsed #panelOpen { display:inline-flex; align-items:center; }
-.settingsPop { position:fixed; z-index:60; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; padding:10px; box-shadow:0 8px 26px rgba(0,0,0,.45); max-height:calc(100vh - 110px); overflow:auto; font-size:11px; }
-.settingsPop[hidden] { display:none; }
-.settingsPop #guideStatus > div { font-size:11px; color:var(--muted); margin-top:4px; }
-.settingsPop .gx-inline { margin-top:8px; }
-#controls #camGroundBtn.sel, #controls #camOverviewBtn.sel, #controls #camCatchBtn.sel { outline:2px solid var(--text); outline-offset:2px; }
-#controls .vbtn.ongoing::after { content:""; position:absolute; top:-7px; right:-5px; width:18px; height:18px; border-radius:50%; background:radial-gradient(circle, #fff 0 2.6px, #FF8A1F 3.2px); box-shadow:0 0 0 2px var(--surface); animation:gxPulse 1.4s ease-in-out infinite; }
-@keyframes gxPulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.18); } }
-#reviewGrid { grid-template-columns:repeat(2, minmax(0,1fr)); }
-
-/* ===== Test12: photo sheet merged into Review + Export ===== */
-#reviewBar { justify-content:flex-start; align-items:center; flex-wrap:wrap; gap:10px; }
-#reviewBar label { display:flex; align-items:center; gap:4px; font-size:12px; font-weight:400; color:var(--text); white-space:nowrap; }
-#reviewBar button.tool { background:var(--surface2); color:var(--text); border:1px solid var(--border); font-weight:500; }
-#reviewBar #reviewExportBtn { margin-left:auto; }
-#reviewGrid { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); }
-
-/* ===== Test13: split-screen / narrow windows ===== */
-#reviewToggle { display:none; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
-#reviewToggle button { height:28px; padding:0 12px; border:0; border-radius:0; background:var(--surface2); color:var(--text); font-weight:500; cursor:pointer; }
-#reviewToggle button.on { background:var(--accent); color:var(--on-accent); font-weight:600; }
-#controls, #preview, #previewHeader, #tabBar, .tabBtn { min-width:0; }
-.tabBtn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-@media (max-width: 1100px) {
+}/* View buttons use the same colours as their sight lines: Ground red, Overview yellow, Catchment green */#controls #camGroundBtn   { background:rgb(255,0,0);   color:#fff; border:1px solid #ff8a80; }#controls #camOverviewBtn { background:rgb(255,255,0); color:#000; border:1px solid #fff59d; }#controls #camCatchBtn    { background:rgb(0,176,80);  color:#fff; border:1px solid #81c784; }#controls .vbtn.sel { outline:2px solid #fff; outline-offset:1px; font-weight:bold; }#controls .vbtn.na  { opacity:.4; }/* Centre mark: four arrows pointing at the middle of the 3D view. A page layer, so the Screenshot (canvas only) never contains it. */#centerMark { position:absolute; left:50%; top:50%; width:120px; height:120px; transform:translate(-50%,-50%); pointer-events:none; display:none; z-index:5; opacity:.5; }#cesiumContainer.active ~ #centerMark:not(.off) { display:block; }/* Ground floor usage box under the Export button: yellow while it is empty, so the user knows it has to be filled */#groundUsageBox { margin-top:4px; padding:3px 4px; border:1px solid #555; border-radius:3px; }#groundUsageBox label { margin-top:0; font-size:10px; color:#ccc; }#groundUsageBox.need { border-color:#ffeb3b; background:#2a2600; }#groundUsageBox.need label { color:#ffeb3b; font-weight:bold; }#groundUsageBox.na { display:none; }/* ===== Test3: themes, steps, equal spacing ===== */:root, [data-theme="dark"] { --gap:12px; --panel:280px; --bg:#0D1210; --surface:#1E2622; --surface2:#394740; --text:#E6EBE9; --muted:#98B6A7; --border:#576A61; --accent:#05B084; --on-accent:#001910; --ok:#08DBA5; --warn:#F5C451; --bad:#FF8A80; --input:#0D1210; --hint:#2B3732; }[data-theme="light"] { --bg:#E6EBE9; --surface:#F1EDEA; --surface2:#FFFFFF; --text:#1B1715; --muted:#5E554D; --border:#D3C3B6; --accent:#015A84; --on-accent:#FFFFFF; --ok:#038764; --warn:#8A5A00; --bad:#B3261E; --input:#FFFFFF; --hint:#BADFCD; }html, body { background:var(--bg); color:var(--text); font-family:"Segoe UI", Arial, sans-serif; }#app { width:100%; height:100%; padding:var(--gap); gap:var(--gap); }#controls { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:12px; }#controls h3 { display:flex; justify-content:space-between; align-items:center; font-size:16px; margin:0 0 8px; }#controls h3 select { width:auto; margin:0; }#controls input, #controls select, #controls button { background:var(--input); color:var(--text); border:1px solid var(--border); border-radius:7px; font-size:12px; padding:5px 7px; }#controls input, #controls select { height:28px; width:100%; margin-top:3px; }#controls button { height:28px; width:100%; margin-top:3px; background:var(--surface2); cursor:pointer; }#controls button:hover { filter:brightness(1.15); }#controls input[type="file"] { height:auto; padding:3px; font-size:11px; }#controls .eif-nav { width:30px; flex:0 0 30px; padding:0; }#controls .gx-primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }#controls label { color:var(--muted); }#controls #camGroundBtn   { background:rgb(255,0,0);   color:#fff; border:1px solid #ff8a80; }#controls #camOverviewBtn { background:rgb(255,235,0); color:#000; border:1px solid #fff59d; }#controls #camCatchBtn    { background:rgb(0,176,80);  color:#fff; border:1px solid #81c784; }#controls #load3dBtn.needs-load { background:var(--accent); border-color:var(--accent); color:#fff; }#controls .vbtn { position:relative; font-weight:600; }#controls .vbtn.done::after { content:"✓"; position:absolute; top:-7px; right:-5px; width:18px; height:18px; border-radius:50%; background:var(--ok); color:#fff; font-size:11px; line-height:18px; text-align:center; box-shadow:0 0 0 2px var(--surface); animation:gxPop .35s ease-out; }@keyframes gxPop { 0% { transform:scale(0); } 70% { transform:scale(1.35); } 100% { transform:scale(1); } }.gx-step { margin-top:10px; border:1px solid var(--border); border-radius:12px; padding:9px; background:var(--surface2); }.gx-h { display:flex; align-items:center; gap:7px; font-weight:700; font-size:13px; margin-bottom:4px; }.gx-n { width:20px; height:20px; border-radius:50%; background:var(--accent); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:11px; }.gx-inline button { width:auto; padding:0 12px; }.gx-views { gap:6px; }#guide { background:var(--surface2); border:1px solid var(--border); border-radius:12px; color:var(--text); padding:6px 9px; }#guide summary { color:var(--text); font-size:12px; }#guide b { color:var(--text); }#guide ol { padding-left:16px; }#guideStatus { margin-top:4px; }#guideStatus > div { font-size:10px; color:var(--muted); line-height:1.4; margin-top:3px; overflow-wrap:anywhere; }#excelStatus { background:var(--hint); border-color:var(--border); color:var(--muted); }#currentEifName { color:var(--text); }#gxChecklist { margin-top:6px; font-size:11px; color:var(--muted); }#gxChecklist b.ok { color:var(--ok); }#shotMsg { font-size:11px; color:var(--ok); min-height:14px; margin-top:3px; }#groundUsageBox { border:1px solid var(--border); background:var(--input); }#groundUsageBox.need { border-color:var(--warn); background:var(--hint); }#groundUsageBox.need label { color:var(--warn); }#panelMapHost { margin-top:4px; }#panelMapHost #geoinfoContainer { position:relative; inset:auto; display:block; width:100%; height:230px; border-radius:9px; overflow:hidden; border:1px solid var(--border); }#status { margin-top:10px; color:var(--warn); font-size:11px; line-height:1.3; }#preview { background:var(--surface); border:1px solid var(--border); border-radius:12px; }#previewHeader { height:40px; flex:0 0 40px; background:var(--surface); border-bottom:1px solid var(--border); border-radius:12px 12px 0 0; padding:0 10px; color:var(--text); }#previewHeader .title { font-size:14px; }#tabBar { height:28px; gap:4px; }.tabBtn { height:28px; border:1px solid var(--border); background:var(--surface2); color:var(--muted); border-radius:16px; font-size:12px; margin-right:0; }.tabBtn.active { background:var(--accent); color:#fff; border-color:var(--accent); }.tabBtn:hover:not(.active) { background:var(--hint); }#pdfFileSelect { height:28px; background:var(--input); color:var(--text); border:1px solid var(--border); border-radius:7px; }#mapArea { border:0; background:var(--bg); }#previewHint { background:var(--surface); color:var(--muted); border-top:1px solid var(--border); border-radius:0 0 12px 12px; height:26px; flex:0 0 26px; line-height:18px; }#centerMark.glow { opacity:1; filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 20px #ff1744); }#centerMark { transition:opacity .2s, filter .2s; }#gxFlash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:12; }#gxFlash.go { animation:gxFlash .35s ease-out; }@keyframes gxFlash { 0% { opacity:.85; } 100% { opacity:0; } }@keyframes gxFall { to { transform:translateY(110vh) rotate(720deg); opacity:.85; } }#gxToast { position:absolute; top:12px; right:12px; z-index:14; max-width:60%; padding:8px 14px; border-radius:10px; font-size:13px; font-weight:600; color:#fff; background:#16a34a; box-shadow:0 4px 14px rgba(0,0,0,.35); opacity:0; transform:translateY(-8px); transition:opacity .2s, transform .2s; pointer-events:none; }#gxToast.show { opacity:1; transform:none; }#gxToast.warn { background:#b45309; }#gxToast.bad { background:#b91c1c; }/* Photo Sheet: the page as exported */#psPagesWrap { flex:1; min-height:0; overflow:auto; padding:14px; }#psPages { display:flex; flex-direction:column; align-items:center; gap:16px; }.psBox { position:relative; box-shadow:0 4px 18px rgba(0,0,0,.4); background:#fff; flex:0 0 auto; }.psPage { position:absolute; left:0; top:0; width:595.28px; height:841.89px; background:#fff; color:#000; transform-origin:0 0; font-family:"Times New Roman","Liberation Serif",Times,serif; overflow:hidden; }.psPage .psFr { position:absolute; background:#000; }.psPage .psT { position:absolute; white-space:nowrap; line-height:1; }.psPage .psF[contenteditable] { outline:none; border-bottom:1px dotted #99a; cursor:text; min-width:10px; }.psPage .psF[contenteditable]:focus { background:#fff8c4; }.psPage img.psPh { position:absolute; display:block; }.psPage .psEmpty { position:absolute; border:1px dashed #889; color:#889; font:12px Arial,sans-serif; display:flex; align-items:center; justify-content:center; text-align:center; background:#f4f6fa; }.psPage svg.psCo { position:absolute; left:0; top:0; width:595.28px; height:841.89px; overflow:visible; }.psPage svg.psCo .coBox { cursor:move; }.psPage svg.psCo .coTip { cursor:grab; fill:transparent; }.hideTips svg.psCo .coTipG { display:none; }/* Review */#reviewPane { position:absolute; inset:0; display:none; flex-direction:column; background:var(--bg); }#reviewPane.active { display:flex; }#reviewBar { display:flex; gap:12px; align-items:center; padding:7px 12px; background:var(--surface); border-bottom:1px solid var(--border); font-size:13px; font-weight:700; }#reviewSummary { font-size:11px; font-weight:400; color:var(--muted); }#reviewGrid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:var(--gap); padding:var(--gap); }.rv-col { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; }.rv-h { padding:6px 10px; font-size:12px; font-weight:700; border-bottom:1px solid var(--border); }.rv-h span { font-weight:400; color:var(--muted); font-size:10px; margin-left:6px; }#reviewPdf { flex:1; width:100%; border:0; background:#2a2a2a; }/* ===== Test4: icon theme switch, retractable panel, 3D alternatives, review ===== */#themeBtn, #panelToggle { width:auto !important; height:30px; min-width:34px; margin:0 !important; padding:0 9px !important; font-size:16px; line-height:1; border-radius:8px; background:var(--surface2); color:var(--text); border:1px solid var(--border); cursor:pointer; }#panelToggle { flex:0 0 auto; }#themeBtn:hover, #panelToggle:hover { filter:brightness(1.2); }#controls { transition:flex-basis .25s ease, padding .25s ease, opacity .2s ease; }#app.collapsed #controls { flex:0 0 0 !important; padding:0 !important; border-width:0 !important; opacity:0; overflow:hidden; pointer-events:none; margin-right:calc(-1 * var(--gap)); }iframe[hidden] { display:none !important; }#previewHint { display:none !important; }#reviewBar { gap:12px; }#reviewBar #reviewSummary { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }#reviewBar button { height:28px; padding:0 14px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }.psPage svg.psCo .coEd { cursor:text; }.psPage svg.psCo .coDel { cursor:pointer; }.psPage input.coEdit { position:absolute; box-sizing:border-box; border:1.5px solid #2563eb; background:#fff; color:#000; font:10px Arial,Helvetica,sans-serif; padding:0 6px; outline:none; z-index:5; }.hideTips svg.psCo .coDel { display:none; }/* ===== Test5: Figma palette details, upload icon, coordinates ===== */#controls .gx-primary, .tabBtn.active, #reviewBar button, #controls #load3dBtn.needs-load, .gx-n { color:var(--on-accent); }#controls .vbtn.done::after { color:var(--on-accent); }#gxToast { background:#038764; }.xs-badge.ok { color:var(--ok) !important; }.xs-badge.bad { color:var(--bad) !important; }.xs-badge.busy, .xs-warn { color:var(--warn) !important; }#excelStatus { border-color:var(--border); background:var(--input); color:var(--muted); }#excelStatus.ok { border-left-color:var(--ok); }#excelStatus.bad { border-left-color:var(--bad); }#excelStatus.warn, #excelStatus.busy { border-left-color:var(--warn); }#controls label.upBtn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 40px; width:40px; height:30px; margin:0; padding:0; border:1px solid var(--border); border-radius:8px; background:var(--surface2); color:var(--text); cursor:pointer; }#controls label.upBtn:hover { border-color:var(--accent); color:var(--accent); }#controls label.upBtn.loaded { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }.rv-h { display:none; }#reviewBar { justify-content:flex-end; }#folderStatus:empty, #apiKeyStatus:empty { display:none; }/* ===== Test6: coordinates aligned with the two link buttons ===== */.coord-row { margin-top:6px; }.coord-row span { flex:1; min-width:0; text-align:center; font:600 12px "Consolas","Menlo",monospace; font-variant-numeric:tabular-nums; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }/* ===== Test8: tighter Capture card ===== */#shotMsg { display:none; }/* ===== Test9: header buttons, settings popover, ongoing marker ===== */#controls h3 .hdrBtns { display:flex; gap:6px; align-items:center; }#themeBtn, #panelToggle, #settingsBtn, #panelOpen { width:auto !important; height:30px; min-width:34px; margin:0 !important; padding:0 9px !important; font-size:16px; line-height:1; border-radius:8px; background:var(--surface2); color:var(--text); border:1px solid var(--border); cursor:pointer; }#themeBtn:hover, #panelToggle:hover, #settingsBtn:hover, #panelOpen:hover { filter:brightness(1.2); }#settingsBtn { position:relative; }#settingsBtn.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }#settingsBtn.alert::after { content:""; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#FF8A1F; box-shadow:0 0 0 2px var(--surface); }#panelOpen { display:none; flex:0 0 auto; }#app.collapsed #panelOpen { display:inline-flex; align-items:center; }.settingsPop { position:fixed; z-index:60; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; padding:10px; box-shadow:0 8px 26px rgba(0,0,0,.45); max-height:calc(100vh - 110px); overflow:auto; font-size:11px; }.settingsPop[hidden] { display:none; }.settingsPop #guideStatus > div { font-size:11px; color:var(--muted); margin-top:4px; }.settingsPop .gx-inline { margin-top:8px; }#controls #camGroundBtn.sel, #controls #camOverviewBtn.sel, #controls #camCatchBtn.sel { outline:2px solid var(--text); outline-offset:2px; }#controls .vbtn.ongoing::after { content:""; position:absolute; top:-7px; right:-5px; width:18px; height:18px; border-radius:50%; background:radial-gradient(circle, #fff 0 2.6px, #FF8A1F 3.2px); box-shadow:0 0 0 2px var(--surface); animation:gxPulse 1.4s ease-in-out infinite; }@keyframes gxPulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.18); } }#reviewGrid { grid-template-columns:repeat(2, minmax(0,1fr)); }/* ===== Test12: photo sheet merged into Review + Export ===== */#reviewBar { justify-content:flex-start; align-items:center; flex-wrap:wrap; gap:10px; }#reviewBar label { display:flex; align-items:center; gap:4px; font-size:12px; font-weight:400; color:var(--text); white-space:nowrap; }#reviewBar button.tool { background:var(--surface2); color:var(--text); border:1px solid var(--border); font-weight:500; }#reviewBar #reviewExportBtn { margin-left:auto; }#reviewGrid { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); }/* ===== Test13: split-screen / narrow windows ===== */#reviewToggle { display:none; border:1px solid var(--border); border-radius:8px; overflow:hidden; }#reviewToggle button { height:28px; padding:0 12px; border:0; border-radius:0; background:var(--surface2); color:var(--text); font-weight:500; cursor:pointer; }#reviewToggle button.on { background:var(--accent); color:var(--on-accent); font-weight:600; }#controls, #preview, #previewHeader, #tabBar, .tabBtn { min-width:0; }.tabBtn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }@media (max-width: 1100px) {
   :root { --panel: 250px; --gap: 10px; }
   #reviewToggle { display:inline-flex; }
   #reviewGrid { grid-template-columns:minmax(0,1fr); }
@@ -376,93 +46,12 @@ iframe[hidden] { display:none !important; }
   .settingsPop { max-width:calc(100vw - 24px); }
   #controls .vbtn { padding:0 2px; font-size:11px; }
   #controls { overflow-x:hidden; }
-}
-@media (max-width: 800px) {
+}@media (max-width: 800px) {
   #reviewBar label { font-size:11px; }
   #reviewBar button { padding:0 9px; }
   #gxToast { max-width:calc(100% - 24px); font-size:12px; }
   .tabBtn { font-size:11px; padding:0 8px; }
-}
-
-/* ===== Test14: icon buttons, coordinate row ===== */
-#reviewBar button.tool.ico { width:30px; height:28px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
-.coord-row { align-items:center; gap:4px; }
-.coord-row > span:not(.mapIcons) { font-size:11.5px; }
-.coord-row > span:not(.mapIcons) { flex:0 1 auto; text-align:left; }
-.coord-row .mapIcons { margin-left:auto; display:flex; gap:3px; align-items:center; flex:0 0 auto; }
-#controls .coord-row button.mapIcon { flex:0 0 28px; width:28px; height:28px; min-width:28px; max-width:28px; padding:0; margin:0; display:inline-flex; align-items:center; justify-content:center; background:#fff; border:1.5px solid rgba(128,140,155,.85); border-radius:50%; cursor:pointer; overflow:hidden; }
-#controls .coord-row button.mapIcon:hover { border-color:var(--accent); box-shadow:0 0 0 2px rgba(128,140,155,.25); }
-#controls .coord-row button.mapIcon svg.mi { width:100%; height:100%; display:block; }
-#controls .coord-row button.mapIcon svg.mi-g { width:auto; height:17px; }
-/* header row lines up with the content inside the rectangle underneath */
-#controls h3 { padding:0 10px; }
-
-/* Test19: presentation only */
-#app { --header-h:52px; position:relative; padding:var(--header-h) 0 0; gap:0; }
-#controls { border:0; border-right:1px solid var(--border); border-radius:0; background:var(--surface2); padding:10px 12px 64px; }
-#controls h3 { margin:0; padding:0; height:0; }
-#controls h3 > span:first-child { display:none; }
-#controls h3 .hdrBtns { position:fixed; z-index:12; left:12px; bottom:10px; padding:4px; background:var(--surface2); }
-#controls .hdrBtns button { border-radius:50%; }
-#app.collapsed #controls { margin-right:0; }
-#app.collapsed .hdrBtns { visibility:hidden; }
-#guide.settingsPop { top:auto !important; bottom:55px; }
-#preview { border:0; border-radius:0; }
-#previewHeader { position:absolute; inset:0 0 auto; z-index:15; height:var(--header-h); padding:0; gap:0; border:0; border-radius:0; background:var(--surface2); }
-#layoutBrand { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:10px; padding:0 14px; font-size:clamp(13px,2vw,20px); font-weight:650; white-space:nowrap; }
-#layoutBrand img { width:32px; height:32px; }
-#tabBar { flex:0 0 clamp(175px,38%,760px); align-self:stretch; height:auto; gap:0; }
-#tabBar .tabBtn { flex:1 1 0; height:100%; margin:0; border:0; border-radius:0; font-size:clamp(10px,1vw,14px); background:var(--surface2); color:var(--text); box-shadow:inset 1px 0 var(--border); }
-#tabBar .tabBtn.active { background:#015A84; color:white; box-shadow:none; }
-#tabBar .tabBtn:hover:not(.active) { background:var(--hint); }
-#tabBar .tabBtn:focus-visible { outline:2px solid currentColor; outline-offset:-4px; }
-#panelOpen { margin-right:6px !important; }
-
-/* Test20: neutral surfaces and connected sidebar sections */
-#app { --header-bg:#d5d7da; --header-fg:#22252a; --sidebar-bg:#303236; --section-line:#62666c; }
-[data-theme="light"] #app { --header-bg:#d5d7da; --header-fg:#22252a; --sidebar-bg:#fff; --section-line:#bfc3c8; }
-#previewHeader { background:var(--header-bg); color:var(--header-fg); }
-#tabBar .tabBtn:not(.active) { background:var(--header-bg); color:var(--header-fg); box-shadow:inset 1px 0 var(--section-line); }
-#tabBar .tabBtn:hover:not(.active) { box-shadow:inset 0 -3px var(--section-line); }
-#controls { background:var(--sidebar-bg); border-right-color:var(--section-line); padding:0 0 64px; }
-[data-theme="light"] #controls { border-top:1px solid var(--section-line); }
-#controls h3 .hdrBtns { background:var(--sidebar-bg); }
-#controls > .gx-step { margin:0; padding:12px; background:transparent; border:0; border-bottom:1px solid var(--section-line); border-radius:0; }
-#controls #panelMapHost { margin:0; }
-#controls #panelMapHost #geoinfoContainer { border:1px solid var(--section-line); border-radius:0; }
-
-#app > #panelOpen { position:absolute; left:12px; bottom:10px; z-index:20; justify-content:center; border-radius:50%; }
-#controls h3 .hdrBtns { gap:clamp(2px,.4vw,6px); }
-#controls .hdrBtns button { flex:0 0 30px; width:30px !important; height:30px; min-width:30px; margin:0 !important; padding:0 !important; display:inline-grid; place-items:center; }
-#controls .hdrBtns button.mapIcon { background:transparent; border-color:var(--section-line); }
-#controls .hdrBtns .mi { width:21px; height:21px; display:block; }
-#controls .hdrBtns .mi-g { width:auto; height:18px; }
-#controls .coord-row { display:flex; flex-direction:column; align-items:flex-start; gap:3px; margin-top:8px; }
-#controls .coord-row > span { text-align:left; font-size:12px; }
-#controls .coord-row > span:empty { display:none; }
-#controls .coord-row:not(:has(> span:not(:empty))) { display:none; }
-#tabBar .tabBtn { font-size:clamp(14px,1.3vw,20px); }
-
-#controls .hdrBtns button, #app > #panelOpen { border-color:var(--section-line); }
-#controls .hdrBtns button:hover { border-color:var(--section-line); box-shadow:none; }
-#controls .hdrBtns button:focus-visible, #app > #panelOpen:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-#tabBar .tabBtn.active { box-shadow:inset 0 -3px #8cd8ff; }
-
-/* Test23: flush Export workspace */
-#reviewPane, #reviewGrid, #reviewGrid > .rv-col { background:var(--sidebar-bg); }
-#reviewBar { background:var(--sidebar-bg); border-bottom-color:var(--section-line); }
-#reviewGrid { gap:0; padding:0; }
-#reviewGrid > .rv-col { border:0; border-radius:0; }
-#reviewGrid > .rv-col + .rv-col { border-left:1px solid var(--section-line); }
-#reviewSheet { padding:0; }
-
-/* Test24: align the sidebar and Export workspace at the header seam. */
-#previewHeader { box-shadow:inset 0 -1px var(--section-line); }
-[data-theme="light"] #controls { border-top:0; }
-#controls > #step1, #reviewBar { --workspace-inset:12px; padding-inline:var(--workspace-inset); }
-#reviewBar { padding-block:8px; align-items:center; }
-#reviewBar button { margin-block:0; }
-</style>
+}/* ===== Test14: icon buttons, coordinate row ===== */#reviewBar button.tool.ico { width:30px; height:28px; padding:0; display:inline-flex; align-items:center; justify-content:center; }.coord-row { align-items:center; gap:4px; }.coord-row > span:not(.mapIcons) { font-size:11.5px; }.coord-row > span:not(.mapIcons) { flex:0 1 auto; text-align:left; }#controls .coord-row button.mapIcon { flex:0 0 28px; width:28px; height:28px; min-width:28px; max-width:28px; padding:0; margin:0; display:inline-flex; align-items:center; justify-content:center; background:#fff; border:1.5px solid rgba(128,140,155,.85); border-radius:50%; cursor:pointer; overflow:hidden; }#controls .coord-row button.mapIcon:hover { border-color:var(--accent); box-shadow:0 0 0 2px rgba(128,140,155,.25); }#controls .coord-row button.mapIcon svg.mi { width:100%; height:100%; display:block; }#controls .coord-row button.mapIcon svg.mi-g { width:auto; height:17px; }/* header row lines up with the content inside the rectangle underneath */#controls h3 { padding:0 10px; }/* Test19: presentation only */#app { --header-h:52px; position:relative; padding:var(--header-h) 0 0; gap:0; }#controls { border:0; border-right:1px solid var(--border); border-radius:0; background:var(--surface2); padding:10px 12px 64px; }#controls h3 { margin:0; padding:0; height:0; }#controls h3 > span:first-child { display:none; }#controls h3 .hdrBtns { position:fixed; z-index:12; left:12px; bottom:10px; padding:4px; background:var(--surface2); }#controls .hdrBtns button { border-radius:50%; }#app.collapsed #controls { margin-right:0; }#app.collapsed .hdrBtns { visibility:hidden; }#guide.settingsPop { top:auto !important; bottom:55px; }#preview { border:0; border-radius:0; }#previewHeader { position:absolute; inset:0 0 auto; z-index:15; height:var(--header-h); padding:0; gap:0; border:0; border-radius:0; background:var(--surface2); }#layoutBrand { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:10px; padding:0 14px; font-size:clamp(13px,2vw,20px); font-weight:650; white-space:nowrap; }#layoutBrand img { width:32px; height:32px; }#tabBar { flex:0 0 clamp(175px,38%,760px); align-self:stretch; height:auto; gap:0; }#tabBar .tabBtn { flex:1 1 0; height:100%; margin:0; border:0; border-radius:0; font-size:clamp(10px,1vw,14px); background:var(--surface2); color:var(--text); box-shadow:inset 1px 0 var(--border); }#tabBar .tabBtn.active { background:#015A84; color:white; box-shadow:none; }#tabBar .tabBtn:hover:not(.active) { background:var(--hint); }#tabBar .tabBtn:focus-visible { outline:2px solid currentColor; outline-offset:-4px; }#panelOpen { margin-right:6px !important; }/* Test20: neutral surfaces and connected sidebar sections */#app { --header-bg:#d5d7da; --header-fg:#22252a; --sidebar-bg:#303236; --section-line:#62666c; }[data-theme="light"] #app { --header-bg:#d5d7da; --header-fg:#22252a; --sidebar-bg:#fff; --section-line:#bfc3c8; }#previewHeader { background:var(--header-bg); color:var(--header-fg); }#tabBar .tabBtn:not(.active) { background:var(--header-bg); color:var(--header-fg); box-shadow:inset 1px 0 var(--section-line); }#tabBar .tabBtn:hover:not(.active) { box-shadow:inset 0 -3px var(--section-line); }#controls { background:var(--sidebar-bg); border-right-color:var(--section-line); padding:0 0 64px; }[data-theme="light"] #controls { border-top:1px solid var(--section-line); }#controls h3 .hdrBtns { background:var(--sidebar-bg); }#controls > .gx-step { margin:0; padding:12px; background:transparent; border:0; border-bottom:1px solid var(--section-line); border-radius:0; }#controls #panelMapHost { margin:0; }#controls #panelMapHost #geoinfoContainer { border:1px solid var(--section-line); border-radius:0; }#app > #panelOpen { position:absolute; left:12px; bottom:10px; z-index:20; justify-content:center; border-radius:50%; }#controls h3 .hdrBtns { gap:clamp(2px,.4vw,6px); }#controls .hdrBtns button { flex:0 0 30px; width:30px !important; height:30px; min-width:30px; margin:0 !important; padding:0 !important; display:inline-grid; place-items:center; }#controls .hdrBtns button.mapIcon { background:transparent; border-color:var(--section-line); }#controls .hdrBtns .mi { width:21px; height:21px; display:block; }#controls .hdrBtns .mi-g { width:auto; height:18px; }#controls .coord-row { display:flex; flex-direction:column; align-items:flex-start; gap:3px; margin-top:8px; }#controls .coord-row > span { text-align:left; font-size:12px; }#controls .coord-row > span:empty { display:none; }#controls .coord-row:not(:has(> span:not(:empty))) { display:none; }#tabBar .tabBtn { font-size:clamp(14px,1.3vw,20px); }#controls .hdrBtns button, #app > #panelOpen { border-color:var(--section-line); }#controls .hdrBtns button:hover { border-color:var(--section-line); box-shadow:none; }#controls .hdrBtns button:focus-visible, #app > #panelOpen:focus-visible { outline:2px solid currentColor; outline-offset:2px; }#tabBar .tabBtn.active { box-shadow:inset 0 -3px #8cd8ff; }/* Test23: flush Export workspace */#reviewPane, #reviewGrid, #reviewGrid > .rv-col { background:var(--sidebar-bg); }#reviewBar { background:var(--sidebar-bg); border-bottom-color:var(--section-line); }#reviewGrid { gap:0; padding:0; }#reviewGrid > .rv-col { border:0; border-radius:0; }#reviewGrid > .rv-col + .rv-col { border-left:1px solid var(--section-line); }/* Test24: align the sidebar and Export workspace at the header seam. */#previewHeader { box-shadow:inset 0 -1px var(--section-line); }[data-theme="light"] #controls { border-top:0; }#controls > #step1, #reviewBar { --workspace-inset:12px; padding-inline:var(--workspace-inset); }#reviewBar { padding-block:8px; align-items:center; }#reviewBar button { margin-block:0; }</style>
 </head>
 <body>
 <div id="app">
@@ -489,7 +78,7 @@ iframe[hidden] { display:none !important; }
     </div>
 
     <div class="gx-step" id="step2">
-      <div class="gx-h"><span class="gx-n">2</span>Click to screenshots</div>
+      <div class="gx-h"><span class="gx-n">2</span>Take photos</div>
       <div class="preset-row gx-views">
         <button id="camGroundBtn" class="vbtn" title="Take the GROUND floor screenshot from the current view (buildings only). It goes to the Ground photo and the red sight line in the JSON.">Ground</button>
         <button id="camOverviewBtn" class="vbtn" title="Take the OVERVIEW screenshot from the current view. It goes to the Overview photo and the yellow sight line in the JSON.">Overview</button>
@@ -596,7 +185,7 @@ iframe[hidden] { display:none !important; }
     <div id="previewHint" hidden>Load table data (Excel or paste), then use EIF arrows or dropdown to navigate. Green columns in the Data tab are editable.</div>
   </section>
 </div>
-<script>
+<script type="text/plain" id="appSrc">
 /* ===== Column definitions (39 columns) ===== */
 const COLUMNS = [
   { short:'Type', name:'Type', editable:false },
@@ -852,11 +441,6 @@ function updateCurrent() {
 }
 
 /* ===== Google Map ===== */
-function updateGoogle() {
-  if (!updateCurrent()) return;
-  const lat = currentLat.toFixed(6), lon = currentLon.toFixed(6);
-  $('googleFrame').src = 'https://maps.google.com/maps?q=' + lat + ',' + lon + '&z=18&t=m&output=embed';
-}
 
 /* ===== Working folder: master Excel files, reference plan PDFs, photolocation JSON, API key .txt =====
    Browsers cannot list a folder on their own, so the user chooses it with a plain
@@ -1248,27 +832,9 @@ function parseLinesJson(text) {
   });
   return lines;
 }
-function downloadText(name, text, type) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain;charset=utf-8' }));
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
 const eifFileName = eif => (eif || 'drawings').replace(/\//g, '_').trim() + '.json';
 
 /* Export: saved as <EIF>.json in the photolocation folder, or downloaded when no folder can be used */
-async function exportLinesJson() {
-  if (!drawLines.length) { setStatus('No lines to export.'); return; }
-  const text = JSON.stringify(linesToGraphics(), null, 2);
-  const name = eifFileName($('eifNo').value);
-  const n = drawLines.length;
-  const res = await saveJsonToPhotoFolder(name, text);
-  if (res.ok) { setStatus('Saved ' + n + ' line(s) to ' + photoDirHandle.name + '/' + name + (res.existed ? ' (replaced the previous file).' : '.')); return; }
-  if (res.cancelled) { setStatus('Export cancelled: no folder chosen.'); return; }
-  downloadText(name, text, 'application/json;charset=utf-8');
-  setStatus('Exported ' + n + ' line(s) as a downloaded ' + name + (res.reason ? ' (not saved to the folder: ' + res.reason + ')' : '') + '.');
-}
 
 /* Import lines from a CustomGraphics JSON file and show them on the basemap */
 async function importLinesJson(file) {
@@ -1348,30 +914,6 @@ async function choosePhotoFolder() {
     return { ok: false, reason: err && err.message ? err.message : String(err) };
   }
 }
-async function saveJsonToPhotoFolder(name, text) {
-  if (!photoDirHandle) {
-    const chosen = await choosePhotoFolder();
-    if (!chosen.ok) return chosen;
-  }
-  try {
-    if (photoDirHandle.queryPermission && await photoDirHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
-      await photoDirHandle.requestPermission({ mode: 'readwrite' });
-    }
-    const existed = await photoDirHandle.getFileHandle(name).then(() => true, () => false);
-    const fileHandle = await photoDirHandle.getFileHandle(name, { create: true });
-    const writable = await fileHandle.createWritable();
-    await writable.write(text);
-    await writable.close();
-    const item = { name, dir: photoDirHandle.name, key: photoDirHandle.name + '/' + name, getFile: () => fileHandle.getFile() };
-    folderFiles.json = folderFiles.json.filter(f => f.key !== item.key).concat(item);
-    updateJsonFolderStatus();
-    return { ok: true, existed };
-  } catch (err) {
-    photoDirHandle = null;   /* permission lost or folder gone: ask again next time */
-    updateJsonFolderStatus();
-    return { ok: false, reason: err && err.message ? err.message : String(err) };
-  }
-}
 
 /* ===== GeoMap init / update ===== */
 async function ensureGeoMap() {
@@ -1396,31 +938,6 @@ async function ensureGeoMap() {
   } catch (err) {
     console.error(err);
     setStatus('Failed to load basemap: ' + (err.message || err));
-  }
-}
-async function applyBasemap(key) {
-  currentBasemap = key;
-  if (!updateCurrent()) return;
-  const bm = BASEMAPS[key];
-  if (!bm) return;
-  const maxZ = bm.maxzoom || VT_MAXZOOM;
-  if (!geoMap) { await ensureGeoMap(); return; }
-  try {
-    const style = await buildBasemapStyle(key);
-    geoMap.setMaxZoom(maxZ);
-    geoMap.setStyle(style);
-    geoMap.once('style.load', () => {
-      if (geoMarker) geoMarker.remove();
-      geoMarker = new maplibregl.Marker({ color: '#e53935' }).setLngLat([currentLon, currentLat]).addTo(geoMap);
-      geoMap.jumpTo({ center: [currentLon, currentLat], zoom: Math.min(geoMap.getZoom() || 16, maxZ) });
-      drawClickBound = false;
-      bindDrawClicks();
-      setTimeout(refreshDraw, 50);
-    });
-    $('previewHint').textContent = 'Basemap: ' + (bm.label || key) + ' - red marker = current EIF.';
-  } catch (err) {
-    console.error(err);
-    setStatus('Basemap switch failed: ' + (err.message || err));
   }
 }
 function updateGeoMap() {
@@ -1491,8 +1008,7 @@ function load3dMap() {
     viewer.scene.camera.percentageChanged = 0.01;
     viewer.scene.camera.changed.addEventListener(updateCartesianFromCamera);
     setStatus('3D Map loaded for ' + $('eifNo').value + '.');
-    $('previewHint').textContent = '3D Map: adjust view, use preset buttons. Height/Heading/Pitch update live.';
-    gxOverviewWhenReady();
+    $('previewHint').textContent = '3D Map: adjust view, then use the Ground / Overview / Catchment buttons to take photos. Height/Heading/Pitch update live.';
   }).catch(e => {
     console.error(e);
     gx.tilesFailed = true; gx.loaded3d = '';
@@ -1516,53 +1032,7 @@ function updateCartesianFromCamera() {
 /* Apply a preset view: keep height and pitch (clamped), change heading, always face the EIF coordinate.
    lookAt() takes a range (camera-target distance); range = height / sin(|pitch|) keeps the
    camera altitude equal to the Height field so repeated presets do not drift. */
-function presetView(deltaHeading) {
-  if (!viewer || !updateCurrent()) { setStatus('3D map not ready: choose the working folder and an EIF.'); return; }
-  const height = clampHeight($('height3d').value);
-  const pitch = clampPitch($('pitch3d').value);
-  const newHeading = clampHeading(baseHeading3d + deltaHeading);
-  const range = height / Math.sin(Math.abs(Cesium.Math.toRadians(pitch)));
-  viewer.camera.lookAt(
-    Cesium.Cartesian3.fromDegrees(currentLon, currentLat),
-    new Cesium.HeadingPitchRange(Cesium.Math.toRadians(newHeading), Cesium.Math.toRadians(pitch), range)
-  );
-  show3dControls(height, newHeading, pitch);
-  setStatus('View: heading ' + Math.round(newHeading) + ' deg, pitch ' + Math.round(pitch) + ' deg, height ' + Math.round(height) + 'm.');
-}
 
-/* ===== Camera presets for report photos (prototype) =====
-   Starting values only - tune on real EIFs. headingOffset is added to baseHeading3d (the Front heading);
-   null keeps the current camera heading. targetUp = metres above ground at the EIF point.
-   lookAt() is used directly, so pitch is NOT limited to the -70..-30 range of the manual controls.
-   lookAt() locks the camera to a local frame around the target; lookAtTransform(IDENTITY) right after it
-   releases that lock (same view, free pan / rotate / zoom). */
-const CAM_PRESETS = {
-  ground:   { label: 'Ground floor', headingOffset: 0,    pitch: -12, range: 40,  targetUp: 3 },
-  overview: { label: 'Overview',     headingOffset: 35,   pitch: -28, range: 120, targetUp: 15 },
-  catch:    { label: 'Catchment',    headingOffset: null, pitch: -25, range: 220, targetUp: 20 }
-};
-function cameraPreset(key) {
-  const p = CAM_PRESETS[key];
-  if (!p) return;
-  if (!viewer || !updateCurrent()) { setStatus('3D map not ready: choose the working folder and an EIF.'); return; }
-  let ground = 0;
-  try {
-    if (viewer.scene.sampleHeightSupported) {
-      const h = viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(currentLon, currentLat));
-      if (isFinite(h)) ground = h;
-    }
-  } catch (e) { /* tiles not ready: use ellipsoid height 0 */ }
-  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
-  const heading = (typeof gx !== 'undefined' && gx.hdgOverride != null) ? clampHeading(gx.hdgOverride) : (p.headingOffset === null
-    ? clampHeading(Cesium.Math.toDegrees(viewer.camera.heading))
-    : clampHeading(baseHeading3d + p.headingOffset));
-  viewer.camera.lookAt(
-    Cesium.Cartesian3.fromDegrees(currentLon, currentLat, ground + p.targetUp),
-    new Cesium.HeadingPitchRange(Cesium.Math.toRadians(heading), Cesium.Math.toRadians(p.pitch), p.range)
-  );
-  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);   /* release the lock: pan / rotate freely afterwards */
-  show3dControls(Math.max(0, ground + p.targetUp + p.range * Math.sin(Math.abs(Cesium.Math.toRadians(p.pitch)))), heading, p.pitch);
-}
 
 /* ===== Sight line from the camera to the EIF, drawn when the user takes a screenshot =====
    The user first clicks Ground / Overview / Catchment (red / yellow / green button). The next Screenshot draws one line
@@ -1596,16 +1066,6 @@ function markViewButtons() {
     $(id).classList.toggle('sel', currentView === v);
     $(id).classList.toggle('na', v === 'Ground' && !building);
   });
-}
-function selectView(v) {
-  if (!viewer) return;                                             /* 3D map not loaded: the preset already said so */
-  const eif = $('eifNo').value.trim();
-  if (v === 'Ground' && eif && !isBuildingEif(eif)) {
-    currentView = null; markViewButtons();
-    setStatus('Non-building EIF: no Ground photo is needed. Use Overview and Catchment. Screenshot will not draw a line for this view.');
-    return;
-  }
-  currentView = v; markViewButtons();
 }
 function viewLineInfo(v) {
   const eif = $('eifNo').value.trim();
@@ -2356,23 +1816,7 @@ async function psAddBlob(blob, slotIdx) {
   return idx;
 }
 
-async function psPasteClipboard(slotIdx) {
-  try {
-    if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('Clipboard read not supported - use Ctrl+V on the Photo Sheet tab');
-    const items = await navigator.clipboard.read();
-    for (const item of items) {
-      const type = item.types.find(t => t.startsWith('image/'));
-      if (type) { await psAddBlob(await item.getType(type), slotIdx); return; }
-    }
-    setStatus('Photo Sheet: no image in clipboard.');
-  } catch (e) { setStatus('Photo Sheet paste failed: ' + (e.message || e)); }
-}
 
-function psSwap(a, b) {
-  if (b < 0 || b >= psSlots.length) return;
-  const t = psSlots[a].img; psSlots[a].img = psSlots[b].img; psSlots[b].img = t;
-  psRender();
-}
 
 /* ===== Editable PDF callouts =====
    Each callout is a PDF "FreeText callout" annotation: a text box plus an arrow line ending at the tip.
@@ -2915,7 +2359,7 @@ function gxRestoreCallouts() {
 }
 
 /* ===== Test3: steps, checklist, progress, feedback ===== */
-const gx = { sessionDone: new Set(), busy: false, ovSeq: 0, hdgOverride: null, tileset: null, tt: 0, folderName: '', lastEif: '', loaded3d: '' };
+const gx = { sessionDone: new Set(), busy: false, tileset: null, tt: 0, folderName: '', lastEif: '', loaded3d: '' };
 const GX_VIEWS = [['Ground', 'camGroundBtn', 'Ground'], ['Overview', 'camOverviewBtn', 'Overview'], ['Catch', 'camCatchBtn', 'Catchment']];
 const gxViewSlot = v => ($('psNoStreet').checked ? ['Overview', 'Catch'] : ['Ground', 'Overview', 'Catch']).indexOf(v);
 const gxHas = v => { const i = gxViewSlot(v); return i >= 0 && !!(psSlots[i] && psSlots[i].img); };
@@ -3063,20 +2507,9 @@ function gxFlyToEif() {
       duration: 1.5
     });
     viewer.scene.requestRender();
-    gxOverviewWhenReady();
   } catch (e) { console.warn('3D fly failed', e); }
 }
 /* Quality: lower while aiming, full for the screenshot */
-function gxWaitTiles(maxMs) {
-  return new Promise(resolve => {
-    const t0 = Date.now();
-    const tick = () => {
-      try { viewer.scene.requestRender(); } catch (e) { resolve(); return; }
-      if (Date.now() - t0 > 300 && (!gx.tileset || gx.tileset.tilesLoaded) || Date.now() - t0 > maxMs) resolve(); else setTimeout(tick, 100);
-    };
-    setTimeout(tick, 120);
-  });
-}
 function gxApplyTune() {
   if (!viewer) return;
   try {
@@ -3086,11 +2519,6 @@ function gxApplyTune() {
     viewer.scene.requestRender();
   } catch (e) { /* optional */ }
 }
-async function gxFullQuality() {                /* before a screenshot: let the tiles sharpen (up to 3 s) */
-  if (!viewer || !gx.tileset) return;
-  await gxWaitTiles(3000);
-}
-function gxLiveQuality() { /* nothing to restore: the render settings are the defaults */ }
 /* Two other angles, 120 degrees apart from the one just chosen: the user adopts one, or keeps the main view */
 function gxHideAlt() { /* the two preset angles are gone: nothing to hide */ }
 /* The three Aim buttons take the screenshot. The button says which photo it is and which sight line (JSON colour) it belongs to;
@@ -3102,15 +2530,6 @@ function gxShoot(view) {
   currentView = view; markViewButtons();
   if (currentTab !== '3d') { gxToast('Open the 3D Map tab to take the screenshot', 'warn'); return; }
   copyScreenshot();
-}
-/* A new EIF opens on the Overview preset once its tiles are loaded (the Overview button is the selected one) */
-async function gxOverviewWhenReady() {
-  const seq = ++gx.ovSeq;
-  await new Promise(r => setTimeout(r, 1800));       /* let the fly-in finish */
-  if (!viewer || seq !== gx.ovSeq) return;
-  await gxWaitTiles(5000);
-  if (!viewer || seq !== gx.ovSeq) return;
-  try { cameraPreset('overview'); } catch (e) { console.warn('Overview view failed', e); }
 }
 /* Ground floor facility callouts: type the name in the callout itself */
 function gxEditCallout(g) {
@@ -3285,6 +2704,9 @@ renderMasterBatch();
 gxApplyTheme(gxSavedTheme());
 switchTab('3d');
 try { gxInit(); } catch (e) { console.warn('Test3 init failed', e); }
+</script>
+<script>
+document.addEventListener("DOMContentLoaded",function(){var s=document.createElement("script");s.textContent=document.getElementById("appSrc").textContent;document.body.appendChild(s);});
 </script>
 </body>
 </html>

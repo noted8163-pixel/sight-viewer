@@ -2661,7 +2661,7 @@ async function psBuildXlsx() {
       if (b.top || b.bottom || b.left || b.right) { const cell = ws.getCell(r, c); cell.border = Object.assign({}, cell.border || {}, b); }
     }
   };
-  const colPx = xlColPx, photoH = Math.round(8 / 2.54 * 96);
+  const colPx = xlColPx, photoH = Math.round(6.5 / 2.54 * 96);   /* Excel photo height: 6.5 cm */
   const EMU = 9525;                                          /* EMU per pixel: anchors are written as exact cell + offset */
   const shapes = [];
   for (let page = 0; page < 2; page++) {
